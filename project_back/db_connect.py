@@ -54,17 +54,24 @@ def post_game_data(icao, player_name):
     lanes = lane_gen(seed)
 
     sql = """
-        INSERT INTO game1 (airport_code, player_name, seed, status, max_row)
-        VALUES (%s, %s, %s, %s, %s)
-    """
+    INSERT INTO game1
+    (airport_code, player_name, seed, status, max_row, lanes)
+    VALUES (%s, %s, %s, %s, %s, %s)
+"""
 
     cursor = connection.cursor()
 
-    cursor.execute(sql, (icao, player_name, seed, "playing", rows))
+    cursor.execute(sql, (
+        icao,
+        player_name,
+        seed,
+        "playing",
+        rows,
+        json.dumps(lanes)
+    ))
+
     connection.commit()
-
     game_id = cursor.lastrowid
-
     cursor.close()
 
     result = {
@@ -196,11 +203,11 @@ def finish_game(game_id, row, hops, seconds, battery_left):
 def get_game(game_id):
 
     sql = """
-        SELECT game_id, airport_code, player_name, seed, status,
-               max_row, current_row, hops, seconds, battery, score
-        FROM game1
-        WHERE game_id = %s
-    """
+            SELECT game_id, airport_code, player_name, seed, status,
+                max_row, current_row, hops, seconds, battery, score, lanes
+            FROM game1
+            WHERE game_id = %s
+        """
 
     cursor = connection.cursor()
 
@@ -208,6 +215,14 @@ def get_game(game_id):
     game = cursor.fetchone()
 
     cursor.close()
+
+    lanes = game[11]
+
+    if isinstance(lanes, bytes):
+        lanes = lanes.decode("utf-8")
+
+    if isinstance(lanes, str):
+        lanes = json.loads(lanes)
 
     if game is None:
         return None
@@ -223,7 +238,8 @@ def get_game(game_id):
         "hops": game[7],
         "seconds": game[8],
         "battery": game[9],
-        "score": game[10]
+        "score": game[10],
+        "lanes" : lanes
     }
 
     return result    

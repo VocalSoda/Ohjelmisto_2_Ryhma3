@@ -37,19 +37,18 @@ def get_info_all():
         return jsonify(result)
        
     else:
-        return 404
+        return jsonify({"error": "Not found"}), 404 
     
-@app.route('/api/games',  methods=['GET'])   
-  
+@app.route('/api/games', methods=['GET'])
 def fetch_info_game():
-    
+
     result = get_games()
-        
+
     if result:
-        return jsonify(result)
-       
+        return jsonify(result), 200
+
     else:
-        return 404    
+        return jsonify({"error": "No games found"}), 404 
 
 
 @app.route('/api/games', methods=['POST'])
