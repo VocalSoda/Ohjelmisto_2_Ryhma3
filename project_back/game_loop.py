@@ -1,7 +1,50 @@
 import random
 from cryptography.hazmat.primitives import hashes
+import hashlib
 
-def lane_gen():
+
+
+def get_safe_intervals(lane, x_min=-10, x_max=10, player_width=1):
+    half_width = player_width / 2
+
+    left = x_min + half_width
+    right = x_max - half_width
+
+    if left >= right:
+        raise ValueError("Invalid world boundaries or player width")
+
+    blocked = []
+
+    for obstacle in lane["obstacles"]:
+        obs_left = obstacle["x"] - half_width
+        obs_right = obstacle["x"] + obstacle["w"] + half_width
+
+        if obs_right <= left or obs_left >= right:
+            continue
+
+        blocked.append((
+            max(obs_left, left),
+            min(obs_right, right)
+        ))
+
+    blocked.sort()
+
+    safe = []
+    current = left
+
+    for obs_left, obs_right in blocked:
+        if obs_left > current:
+            safe.append((current, obs_left))
+
+        current = max(current, obs_right)
+
+    if current < right:
+        safe.append((current, right))
+
+    return safe
+
+
+def lane_gen(seed):
     options = {
         1: {"type": "service", "dir": 1, "speed": 1.2,
             "obstacles": [{"x": -5.0, "w": 2.0}, {"x": 2.0, "w": 2.0}]},
@@ -31,26 +74,47 @@ def lane_gen():
             "obstacles": [{"x": -5.0, "w": 5.0}, {"x": 3.0, "w": 3.0}]},
 
         10: {"type": "service", "dir": -1, "speed": 1.0,
-             "obstacles": [{"x": -6.0, "w": 3.0}, {"x": 2.0, "w": 2.0}]}}
+             "obstacles": [{"x": -6.0, "w": 3.0}, {"x": 2.0, "w": 2.0}]}
+    }
+
+    rng = random.Random(seed)
 
     lane_limit = 24
     lanes = []
 
-    for i in range(1, lane_limit + 1):
-        lane_id = random.choice(list(options.keys()))
-        lane = options[lane_id].copy()
+    max_attempts = 100
 
-        lane["row"] = i
-        lanes.append(lane)
+    for i in range(1, lane_limit + 1):
+        for attempt in range(max_attempts):
+            lane_id = rng.choice(list(options.keys()))
+
+            lane = {
+                **options[lane_id],
+                "obstacles": [obs.copy() for obs in options[lane_id]["obstacles"]]
+            }
+
+            lane["row"] = i
+
+            safe_intervals = get_safe_intervals(lane)
+
+            if safe_intervals:
+                lane["safe_intervals"] = safe_intervals
+                lanes.append(lane)
+                break
+
+        else:
+            raise RuntimeError(
+                f"Could not generate a passable lane for row {i}"
+            )
 
     return lanes
 
 
 
-def seed_for(icao):
-    digest = hashes.Hash(hashes.SHA256())
-    digest.update(icao.encode("utf-8"))
-    hashed_output = digest.finalize().hex()
+GENERATOR_VERSION = "v1"
 
+def seed_for(icao):
+    text = f"{icao.upper()}:{GENERATOR_VERSION}"
+    hashed_output = hashlib.sha256(text.encode("utf-8")).hexdigest()
     return hashed_output
 
