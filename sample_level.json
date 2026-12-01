@@ -1,0 +1,279 @@
+{
+  "game_id": 0,
+  "airport": {
+    "icao": "EFHK",
+    "name": "Helsinki-Vantaa"
+  },
+  "seed": 8437291042,
+  "rows": 24,
+  "lanes": [
+    {
+      "row": 1,
+      "type": "service",
+      "dir": -1,
+      "speed": 1.0,
+      "obstacles": [
+        {
+          "x": -10.4,
+          "w": 7
+        },
+        {
+          "x": 5.6,
+          "w": 7
+        }
+      ]
+    },
+    {
+      "row": 2,
+      "type": "taxiway",
+      "dir": -1,
+      "speed": 2.4,
+      "obstacles": [
+        {
+          "x": -9.8,
+          "w": 2.5
+        },
+        {
+          "x": 6.2,
+          "w": 2.5
+        }
+      ],
+      "shuttle": true,
+      "range": 4
+    },
+    {
+      "row": 3,
+      "type": "taxiway",
+      "dir": 1,
+      "speed": 1.8,
+      "obstacles": [
+        {
+          "x": -5.2,
+          "w": 6
+        },
+        {
+          "x": 10.8,
+          "w": 6
+        }
+      ]
+    },
+    {
+      "row": 5,
+      "type": "service",
+      "dir": 1,
+      "speed": 2.0,
+      "obstacles": [
+        {
+          "x": -9.8,
+          "w": 2
+        },
+        {
+          "x": 6.2,
+          "w": 2
+        }
+      ],
+      "shuttle": true,
+      "range": 4
+    },
+    {
+      "row": 6,
+      "type": "runway",
+      "dir": -1,
+      "speed": 3.6,
+      "obstacles": [
+        {
+          "x": -10.9,
+          "w": 5
+        },
+        {
+          "x": 5.1,
+          "w": 5
+        }
+      ]
+    },
+    {
+      "row": 8,
+      "type": "taxiway",
+      "dir": -1,
+      "speed": 1.5,
+      "obstacles": [
+        {
+          "x": -7.8,
+          "w": 5
+        },
+        {
+          "x": 8.2,
+          "w": 5
+        }
+      ]
+    },
+    {
+      "row": 9,
+      "type": "taxiway",
+      "dir": -1,
+      "speed": 2.6,
+      "obstacles": [
+        {
+          "x": -9.2,
+          "w": 2.5
+        },
+        {
+          "x": 6.8,
+          "w": 2.5
+        }
+      ],
+      "shuttle": true,
+      "range": 4
+    },
+    {
+      "row": 11,
+      "type": "runway",
+      "dir": 1,
+      "speed": 4.2,
+      "obstacles": [
+        {
+          "x": -5.4,
+          "w": 6
+        },
+        {
+          "x": 10.6,
+          "w": 6
+        }
+      ]
+    },
+    {
+      "row": 12,
+      "type": "runway",
+      "dir": -1,
+      "speed": 3.4,
+      "obstacles": [
+        {
+          "x": -6.0,
+          "w": 5
+        },
+        {
+          "x": 10.0,
+          "w": 5
+        }
+      ]
+    },
+    {
+      "row": 14,
+      "type": "service",
+      "dir": 1,
+      "speed": 1.2,
+      "obstacles": [
+        {
+          "x": -7.2,
+          "w": 8
+        },
+        {
+          "x": 8.8,
+          "w": 8
+        }
+      ]
+    },
+    {
+      "row": 15,
+      "type": "service",
+      "dir": -1,
+      "speed": 2.2,
+      "obstacles": [
+        {
+          "x": -10.0,
+          "w": 2
+        },
+        {
+          "x": 6.0,
+          "w": 2
+        }
+      ],
+      "shuttle": true,
+      "range": 4
+    },
+    {
+      "row": 17,
+      "type": "taxiway",
+      "dir": -1,
+      "speed": 2.0,
+      "obstacles": [
+        {
+          "x": -9.0,
+          "w": 6
+        },
+        {
+          "x": 7.0,
+          "w": 6
+        }
+      ]
+    },
+    {
+      "row": 18,
+      "type": "taxiway",
+      "dir": -1,
+      "speed": 2.8,
+      "obstacles": [
+        {
+          "x": -6.6,
+          "w": 2.5
+        },
+        {
+          "x": 9.4,
+          "w": 2.5
+        }
+      ],
+      "shuttle": true,
+      "range": 4
+    },
+    {
+      "row": 20,
+      "type": "runway",
+      "dir": -1,
+      "speed": 4.0,
+      "obstacles": [
+        {
+          "x": -5.5,
+          "w": 5
+        },
+        {
+          "x": 10.5,
+          "w": 5
+        }
+      ]
+    },
+    {
+      "row": 21,
+      "type": "taxiway",
+      "dir": 1,
+      "speed": 1.8,
+      "obstacles": [
+        {
+          "x": -7.4,
+          "w": 5
+        },
+        {
+          "x": 8.6,
+          "w": 5
+        }
+      ]
+    },
+    {
+      "row": 22,
+      "type": "service",
+      "dir": -1,
+      "speed": 2.0,
+      "obstacles": [
+        {
+          "x": -5.4,
+          "w": 2
+        },
+        {
+          "x": 10.6,
+          "w": 2
+        }
+      ],
+      "shuttle": true,
+      "range": 4
+    }
+  ]
+}

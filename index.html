@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Runway Hop</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<! body[data-screen] is one of: menu | loading | playing | result >
+<body data-screen="menu">
+  <div id="game" aria-label="Game view"></div>
+
+  <! MENU >
+  <main id="menu" class="panel">
+    <h1>Runway Hop</h1>
+    <p class="lead">The apron is too busy to taxi. Hop across the roads, taxiways and runways to reach your departure plane.</p>
+    <label class="field">Pilot name
+      <input id="player-name" type="text" maxlength="20" placeholder="Your name" autocomplete="off">
+    </label>
+    <div id="airport-list" class="airport-list" role="listbox" aria-label="Choose an airport"></div>
+    <p id="menu-note" class="note" role="status"></p>
+    <button id="start-btn" class="btn" disabled>Start flight</button>
+  </main>
+
+  <! LOADING / ERROR >
+  <div id="loading" class="panel small" role="status">Loading level…</div>
+
+  <! HUD >
+  <header id="hud">
+    <div class="hud-code" id="hud-airport"></div>
+    <div class="hud-block">Row <strong id="hud-row">0</strong> / <span id="hud-rows">0</span></div>
+    <div class="hud-block grow">
+      Battery
+      <div class="bar"><div id="hud-battery" class="bar-fill"></div></div>
+    </div>
+  </header>
+
+  <! RESULT >
+  <section id="result" class="panel">
+    <h2 id="result-title">Landed</h2>
+    <dl class="stats">
+      <div><dt>Score</dt><dd id="result-score">0</dd></div>
+      <div><dt>Best</dt><dd id="result-best">0</dd></div>
+      <div><dt>Row</dt><dd id="result-row">0</dd></div>
+      <div><dt>Time</dt><dd id="result-time">0s</dd></div>
+    </dl>
+    <div class="actions">
+      <button id="retry-btn" class="btn">Retry</button>
+      <button id="menu-btn" class="btn ghost">Back to menu</button>
+    </div>
+  </section>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
