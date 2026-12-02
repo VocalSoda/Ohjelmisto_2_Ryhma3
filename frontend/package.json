@@ -4,12 +4,17 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "esbuild ./index.ts --outfile=dist/index.js"
   },
   "keywords": [],
   "type": "commonjs",
   "dependencies": {
     "esbuild": "^0.28.2",
     "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2"
   }
 }
