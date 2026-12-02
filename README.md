@@ -141,15 +141,15 @@ this marks it as done!!
 Maksym, this is a decent bit, so we can hop on a call and work on this tg; though, none of this is
 necessarily complex. It's a lot of skeleton work for the Flask stuff though.
 
-- [ ] Flask skeleton, static file serving, SQLite connection
-- [ ] Verify course airport table; create `game` table; seed test data
-- [ ] `seed_for(icao)` with SHA-256 and generator version salt
-- [ ] Generator: 24 rows, medians every 5–7 rows, obstacle gaps that are always passable, start and goal rows
-- [ ] Difficulty from airport data (runway count >> runway lanes, size >> speed); sane defaults if fields are missing
-- [ ] `GET /api/airports` and `POST /api/games`; validate ICAO, 404 for unknown, JSON errors
-- [ ] Commit `sample_level.json` and keep it in sync with the contract
-- [ ] `POST /progress`: validate game, atomic `max_row = max(max_row, row)`, ignore stale pings
-- [ ] `POST /finish`: plausibility checks (`0 ≤ row < rows`, `hops ≥ max_row`, sane seconds), status, score, completion, idempotent
-- [ ] Best score and completion flag for the airport list (coordinate with C)
+- [x] Flask skeleton, static file serving, SQLite connection
+- [x] Verify course airport table; create `game` table; seed test data
+- [x] `seed_for(icao)` with SHA-256 and generator version salt
+- [x] Generator: 24 rows, medians every 5–7 rows, obstacle gaps that are always passable, start and goal rows
+- [x] Difficulty from airport data (runway count >> runway lanes, size >> speed); sane defaults if fields are missing
+- [x] `GET /api/airports` and `POST /api/games`; validate ICAO, 404 for unknown, JSON errors
+- [x] Commit `sample_level.json` and keep it in sync with the contract
+- [x] `POST /progress`: validate game, atomic `max_row = max(max_row, row)`, ignore stale pings
+- [x] `POST /finish`: plausibility checks (`0 ≤ row < rows`, `hops ≥ max_row`, sane seconds), status, score, completion, idempotent
+- [x] Best score and completion flag for the airport list (coordinate with C)
 - [ ] `GET /api/airports/{icao}/scores` top 5 (optional stretch)
 - [ ] Global JSON error format and status codes (400/404/409/500); logging
