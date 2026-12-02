@@ -9,12 +9,15 @@ from db_connect import get_game
 from flask import jsonify
 
 from flask import Flask, request
-app = Flask(__name__)
-import json
+app = Flask(
+    __name__,
+    static_folder="../frontend/dist",
+    static_url_path=""
+)
 
+import json 
 
 @app.route('/api/airport/<icao>', methods=['GET']) 
-
 def get_info_one(icao):
     
     result = fetch_data(icao)
