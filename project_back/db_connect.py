@@ -38,6 +38,32 @@ def fetch_info_airport():
 
 
 
+def fetch_random_airport():
+
+    sql = """
+        SELECT ident, name
+        FROM airport
+        WHERE type = 'large_airport'
+          AND ident REGEXP '^[A-Z]{4}$'
+        ORDER BY RAND()
+        LIMIT 1
+    """
+
+    cursor = connection.cursor()
+    cursor.execute(sql)
+    result = cursor.fetchone()
+    cursor.close()
+
+    if result is None:
+        return None
+
+    return {
+        "icao": result[0],
+        "name": result[1],
+    }
+
+
+
 def fetch_info_game():
     sql = f"SELECT * FROM game1"
     cursor = connection.cursor()
@@ -50,8 +76,8 @@ def fetch_info_game():
 def post_game_data(icao, player_name):
     
     seed = seed_for(icao)
-    rows = 0
     lanes = lane_gen(seed)
+    rows = max((lane["row"] for lane in lanes), default=0) + 2
 
     sql = """
     INSERT INTO game1
@@ -66,7 +92,7 @@ def post_game_data(icao, player_name):
         player_name,
         seed,
         "playing",
-        rows,
+        0,
         json.dumps(lanes)
     ))
 
@@ -127,7 +153,7 @@ def finish_game(game_id, row, hops, seconds, battery_left):
 
         cursor.execute("""
             SELECT game_id, player_name, airport_code, status,
-                   score, current_row
+                   score, current_row, max_row, lanes
             FROM game1
             WHERE game_id = %s
             FOR UPDATE
@@ -161,6 +187,25 @@ def finish_game(game_id, row, hops, seconds, battery_left):
             connection.rollback()
             return None
 
+        lanes = game["lanes"]
+
+        if isinstance(lanes, bytes):
+            lanes = lanes.decode("utf-8")
+
+        if isinstance(lanes, str):
+            lanes = json.loads(lanes)
+
+        rows = max((lane["row"] for lane in lanes), default=0) + 2
+        max_row = game["max_row"] or 0
+
+        if not all(isinstance(value, (int, float)) for value in (row, hops, seconds)):
+            connection.rollback()
+            return None
+
+        if row < 0 or row >= rows or hops < max_row or seconds < 0:
+            connection.rollback()
+            return None
+
         score = row * 100 - hops * 10 - seconds
 
         cursor.execute("""
@@ -170,9 +215,10 @@ def finish_game(game_id, row, hops, seconds, battery_left):
                 seconds = %s,
                 battery = %s,
                 score = %s,
+                max_row = GREATEST(max_row, %s),
                 status = 'finished'
             WHERE game_id = %s
-        """, (row, hops, seconds, battery_left, score, game_id))
+        """, (row, hops, seconds, battery_left, score, row, game_id))
 
         cursor.execute("""
             SELECT MAX(score) AS best_score
@@ -216,6 +262,9 @@ def get_game(game_id):
 
     cursor.close()
 
+    if game is None:
+        return None
+
     lanes = game[11]
 
     if isinstance(lanes, bytes):
@@ -224,8 +273,7 @@ def get_game(game_id):
     if isinstance(lanes, str):
         lanes = json.loads(lanes)
 
-    if game is None:
-        return None
+    rows = max((lane["row"] for lane in lanes), default=0) + 2
 
     result = {
         "game_id": game[0],
@@ -239,6 +287,7 @@ def get_game(game_id):
         "seconds": game[8],
         "battery": game[9],
         "score": game[10],
+        "rows": rows,
         "lanes" : lanes
     }
 

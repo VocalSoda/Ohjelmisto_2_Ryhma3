@@ -1,20 +1,21 @@
 {
-  "name": "frontend",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "build": "esbuild ./index.ts --outfile=dist/index.js"
-  },
-  "keywords": [],
-  "type": "commonjs",
-  "dependencies": {
-    "esbuild": "^0.28.2",
-    "three": "^0.187.0"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@types/three": "^0.187.0",
-    "typescript": "^7.0.2"
-  }
+    "name": "frontend",
+    "version": "1.0.0",
+    "description": "",
+    "main": "index.js",
+    "scripts": {
+        "build": "esbuild ./index.ts --bundle --format=esm --outfile=dist/index.js",
+        "check": "tsc"
+    },
+    "keywords": [],
+    "type": "module",
+    "dependencies": {
+        "esbuild": "^0.28.2",
+        "three": "^0.187.0"
+    },
+    "devDependencies": {
+        "@types/node": "^26.6.11",
+        "@types/three": "^0.187.0",
+        "typescript": "^7.0.2"
+    }
 }

@@ -69,12 +69,17 @@ This is a general idea for the API, no need to followi t exact:
 | Method | Path | Body | Returns |
 |---|---|---|---|
 | GET | `/api/airports` | – | list: icao, name, completed, best_score |
+| GET | `/api/airport/random` | – | random large airport: icao, name |
 | POST | `/api/games` | `{icao, player_name}` | `{game_id, seed, rows, lanes[]}` |
 | POST | `/api/games/{id}/progress` | `{row, hops, battery}` | `{ok: true}` |
 | POST | `/api/games/{id}/finish` | `{row, hops, seconds, battery_left}` | `{score, status, best_score}` |
 | GET | `/api/games/{id}` | – | current game state (resume, optional) |
 
 Progress SHOULD NOT be pushed per row, maybe every 5 rows is fine.
+
+Until the menu is ready, the page picks a random large airport and starts a server-generated
+game. Use `?icao=EFHK` to force an airport, `?player=Name` to set the player, or `?demo` for
+the bundled offline level.
 
 **example level json might look like this:**
 ```json
@@ -118,20 +123,20 @@ this marks it as done!!
 
 ### A - Frontend Graphics
 
-- [ ] Set up Three.js renderer, orthographic camera, resize, hemisphere + directional light
-- [ ] Steal models from the website poly.pizza
-- [ ] Build lane floors from level JSON: grass, asphalt, runway with white dashes
-- [ ] Game loop: move obstacles, wrap at edges, speed × delta time
-- [ ] Player hop tween (~150 ms, arc on y) (IMPORTANT!), camera follow with some damping / lerp
-- [ ] Collision checking: flash/shake, knockback, win animation (optional?)
-- [ ] Blob shadows, lane palette, simple fog
-- [ ] Expose `game.hop()`, `game.state`, `onRowChange`, `onFinish` to the UI. No DOM code in here required!
+- [x] Set up Three.js renderer, orthographic camera, resize, hemisphere + directional light
+- [x] Integrate the provided GLB models
+- [x] Build lane floors from level JSON: grass, asphalt, runway with white dashes
+- [x] Game loop: move obstacles, wrap at edges, speed × delta time
+- [x] Player hop tween (~150 ms, arc on y) (IMPORTANT!), camera follow with some damping / lerp
+- [x] Collision checking: flash/shake, knockback, win animation (optional?)
+- [x] Blob shadows, lane palette, simple fog
+- [x] Expose `game.hop()`, `game.state`, `onRowChange`, `onFinish` to the UI. No DOM code in here required!
 
 ### B - Frontend UI
 - [ ] Page shell and CSS: menu, HUD, result screen
 - [ ] `api.js`: fetch helpers for all endpoints, JSON error handling
 - [ ] Menu: airport cards with code, name, stamp, best score; start button; name field
-- [ ] Input: arrows/WASD >> `game.hop()`, prevent page scroll, keep focus
+- [x] Input: arrows/WASD >> `game.hop()`, prevent page scroll, keep focus
 - [ ] HUD: battery bar, row progress, airport code, live updates from `game.state`
 - [ ] Progress ping on every new grass median; finish POST; `sendBeacon` on unload
 - [ ] Result screen: server score, personal best, retry / back to menu

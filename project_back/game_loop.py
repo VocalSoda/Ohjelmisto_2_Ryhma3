@@ -1,8 +1,5 @@
 import random
-from cryptography.hazmat.primitives import hashes
 import hashlib
-
-
 
 def get_safe_intervals(lane, x_min=-10, x_max=10, player_width=1):
     half_width = player_width / 2
@@ -52,7 +49,7 @@ def lane_gen(seed):
         2: {"type": "runway", "dir": -1, "speed": 3.0,
             "obstacles": [{"x": 0.0, "w": 4.0}]},
 
-        3: {"type": "river", "dir": 1, "speed": 2.0,
+        3: {"type": "taxiway", "dir": 1, "speed": 2.0,
             "obstacles": [{"x": -3.0, "w": 3.0}, {"x": 4.0, "w": 2.0}]},
 
         4: {"type": "service", "dir": -1, "speed": 1.8,
@@ -61,7 +58,7 @@ def lane_gen(seed):
         5: {"type": "runway", "dir": 1, "speed": 2.5,
             "obstacles": [{"x": -6.0, "w": 3.0}, {"x": 3.0, "w": 3.0}]},
 
-        6: {"type": "river", "dir": -1, "speed": 1.5,
+        6: {"type": "service", "dir": -1, "speed": 1.5,
             "obstacles": [{"x": -7.0, "w": 4.0}, {"x": 1.0, "w": 4.0}]},
 
         7: {"type": "service", "dir": 1, "speed": 0.8,
@@ -70,7 +67,7 @@ def lane_gen(seed):
         8: {"type": "runway", "dir": -1, "speed": 4.0,
             "obstacles": [{"x": -8.0, "w": 2.0}, {"x": -2.0, "w": 2.0}, {"x": 5.0, "w": 2.0}]},
 
-        9: {"type": "river", "dir": 1, "speed": 2.8,
+        9: {"type": "taxiway", "dir": 1, "speed": 2.8,
             "obstacles": [{"x": -5.0, "w": 5.0}, {"x": 3.0, "w": 3.0}]},
 
         10: {"type": "service", "dir": -1, "speed": 1.0,
@@ -81,6 +78,7 @@ def lane_gen(seed):
 
     lane_limit = 24
     lanes = []
+    row = 1
 
     max_attempts = 100
 
@@ -93,7 +91,7 @@ def lane_gen(seed):
                 "obstacles": [obs.copy() for obs in options[lane_id]["obstacles"]]
             }
 
-            lane["row"] = i
+            lane["row"] = row
 
             safe_intervals = get_safe_intervals(lane)
 
@@ -104,8 +102,13 @@ def lane_gen(seed):
 
         else:
             raise RuntimeError(
-                f"Could not generate a passable lane for row {i}"
+                f"Could not generate a passable lane for row {row}"
             )
+
+        row += 1
+
+        if i % 6 == 0 and i < lane_limit:
+            row += 1
 
     return lanes
 

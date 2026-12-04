@@ -1,21 +1,38 @@
+import json
+import os
+
+from flask import Flask, jsonify, request, send_from_directory
+
 from db_connect import fetch_info as fetch_data
 from db_connect import fetch_info_airport as fetch_airports
+from db_connect import fetch_random_airport
 from db_connect import fetch_info_game as get_games
 from db_connect import post_game_data
 from db_connect import post_progress as progress_update
 from db_connect import finish_game
 from db_connect import get_game
 
-from flask import jsonify
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+FRONTEND_DIR = os.path.join(BASE_DIR, "..", "frontend")
 
-from flask import Flask, request
 app = Flask(
     __name__,
-    static_folder="../frontend/dist",
-    static_url_path=""
+    static_folder=os.path.join(FRONTEND_DIR, "dist"),
+    static_url_path="",
 )
 
-import json 
+
+@app.route("/")
+def index():
+
+    return app.send_static_file("index.html")
+
+
+@app.route("/models/<path:filename>")
+def models(filename):
+
+    return send_from_directory(os.path.join(FRONTEND_DIR, "models"), filename)
+
 
 @app.route('/api/airport/<icao>', methods=['GET']) 
 def get_info_one(icao):
@@ -41,6 +58,17 @@ def get_info_all():
        
     else:
         return jsonify({"error": "Not found"}), 404 
+
+@app.route('/api/airport/random', methods=['GET'])
+def get_info_random():
+
+    result = fetch_random_airport()
+
+    if result:
+        return jsonify(result)
+
+    return jsonify({"error": "Not found"}), 404
+
     
 @app.route('/api/games', methods=['GET'])
 def fetch_info_game():
