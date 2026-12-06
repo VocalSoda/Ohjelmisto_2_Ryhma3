@@ -6,11 +6,11 @@ async function getRandomAirport() {
   }
   return await response.json();
 }
-async function createGame(icao, playerName2) {
+async function createGame(icao, playerName) {
   const response = await fetch("/api/games", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ icao, player_name: playerName2 })
+    body: JSON.stringify({ icao, player_name: playerName })
   });
   if (!response.ok) {
     throw new Error(`Could not create game: ${response.status}`);
@@ -34406,6 +34406,8 @@ function createGame2(container2) {
 }
 
 // input.ts
+var hopSound = new Audio("/sounds/hop.wav");
+hopSound.volume = 0.4;
 var KEY_DIRECTIONS = {
   ArrowUp: "up",
   KeyW: "up",
@@ -34434,6 +34436,9 @@ function attachInput(game2) {
     if (event.repeat) {
       return;
     }
+    hopSound.currentTime = 0;
+    hopSound.play().catch(() => {
+    });
     game2.hop(direction);
   }
   window.addEventListener("keydown", onKeyDown);
@@ -34443,24 +34448,105 @@ function attachInput(game2) {
 }
 
 // index.ts
+var collisionSound = new Audio("/sounds/collision.wav");
+var gameOverSound = new Audio("/sounds/game-over.wav");
+var winSound = new Audio("/sounds/game-start.wav");
+winSound.volume = 0.4;
 var container = document.querySelector("#game");
 if (!container) throw new Error("Missing #game container");
 var game = createGame2(container);
 var params = new URLSearchParams(window.location.search);
 var forcedIcao = params.get("icao");
-var playerName = params.get("player") ?? "Player";
-function startLevel(level, airport) {
-  game.load(airport ? { ...level, airport } : level);
+var menu = document.querySelector("#main-menu");
+var nameInput = document.querySelector("#player-name");
+var startButton = document.querySelector("#start-button");
+var currentRowDisplay = document.querySelector("#current-row");
+var totalHopsDisplay = document.querySelector("#total-hops");
+var gameStatusDisplay = document.querySelector("#game-status");
+if (!menu || !nameInput || !startButton || !currentRowDisplay || !totalHopsDisplay || !gameStatusDisplay) {
+  throw new Error("Missing menu elements");
+}
+function startLevel(level) {
+  game.load(level);
   game.start();
+  currentRowDisplay.textContent = String(game.state.row);
+  totalHopsDisplay.textContent = String(game.state.hops);
+  gameStatusDisplay.textContent = "PLAYING";
 }
 async function startGame() {
+  const playerName = nameInput.value.trim() || "Player";
   const airport = forcedIcao ? { icao: forcedIcao, name: forcedIcao } : await getRandomAirport();
   const level = await createGame(airport.icao, playerName);
-  startLevel(level, airport);
+  startLevel(level);
+  const airportNameDisplay = document.querySelector("#airport-name");
+  if (airportNameDisplay) {
+    airportNameDisplay.textContent = `${airport.name} (${airport.icao})`;
+  }
+  menu.style.display = "none";
 }
 attachInput(game);
-startGame().catch((error2) => {
-  console.error(error2);
+game.onRowChange = (row) => {
+  currentRowDisplay.textContent = String(row);
+  totalHopsDisplay.textContent = String(game.state.hops);
+};
+game.onFinish = (info) => {
+  gameStatusDisplay.textContent = info.status.toUpperCase();
+  if (info.status === "won") {
+    winSound.currentTime = 0;
+    winSound.play().catch(() => {
+    });
+    const winModal = document.getElementById("win-modal");
+    if (winModal) {
+      winModal.removeAttribute("hidden");
+      winModal.style.display = "flex";
+    }
+  }
+  console.log("Game status:", info.status);
+  if (info.status === "stranded") {
+    collisionSound.currentTime = 0;
+    collisionSound.play().catch(() => {
+    });
+    gameOverSound.currentTime = 0;
+    gameOverSound.play().then(() => console.log("Game Over sound playing")).catch((error2) => console.error("Game Over sound error:", error2));
+    document.querySelector("#game-over-modal").hidden = false;
+  }
+};
+startButton.addEventListener("click", () => {
+  startButton.disabled = true;
+  startButton.textContent = "LOADING...";
+  startGame().catch((error2) => {
+    console.error(error2);
+    alert("Could not start the game. Please try again.");
+  }).finally(() => {
+    startButton.disabled = false;
+    startButton.textContent = "START GAME";
+  });
+});
+var playAgainButton = document.querySelector("#play-again-button");
+playAgainButton?.addEventListener("click", async () => {
+  const modal = document.querySelector("#game-over-modal");
+  if (modal) {
+    modal.hidden = true;
+  }
+  try {
+    await startGame();
+  } catch (error2) {
+    console.error(error2);
+    alert("Could not restart the game. Please try again.");
+  }
+});
+var winPlayAgainButton = document.querySelector("#win-play-again-button");
+winPlayAgainButton?.addEventListener("click", async () => {
+  const winModal = document.querySelector("#win-modal");
+  if (winModal) {
+    winModal.hidden = true;
+  }
+  try {
+    await startGame();
+  } catch (error2) {
+    console.error(error2);
+    alert("Could not restart the game. Please try again.");
+  }
 });
 export {
   createGame,

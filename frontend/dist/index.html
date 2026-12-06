@@ -21,10 +21,362 @@
         canvas {
             display: block;
         }
+        /* Main Menu */
+
+/* Main Menu */
+#main-menu {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    background: linear-gradient(180deg, #54c8f2 0%, #a5e8f7 65%, #d9f7fa 100%);
+    z-index: 10;
+    padding: 20px;
+}
+
+/* Moving clouds */
+#main-menu::before,
+#main-menu::after {
+    content: "☁";
+    position: absolute;
+    color: white;
+    font-size: 100px;
+    opacity: 0.75;
+    animation: cloudMove 18s linear infinite;
+    pointer-events: none;
+}
+
+#main-menu::before {
+    top: 10%;
+    left: -120px;
+}
+
+#main-menu::after {
+    top: 72%;
+    left: -180px;
+    font-size: 75px;
+    animation-duration: 25s;
+    animation-delay: -8s;
+}
+
+@keyframes cloudMove {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(calc(100vw + 250px));
+    }
+}
+
+.menu-card {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 430px;
+    padding: 35px 30px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 4px solid white;
+    border-radius: 30px;
+    text-align: center;
+    box-shadow: 0 15px 35px rgba(29, 100, 140, 0.2);
+    box-sizing: border-box;
+    animation: cardAppear 0.7s ease-out;
+}
+
+@keyframes cardAppear {
+    from {
+        opacity: 0;
+        transform: translateY(25px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.plane {
+    font-size: 75px;
+    display: inline-block;
+    animation: planeFloat 2s ease-in-out infinite;
+}
+
+@keyframes planeFloat {
+    0%, 100% {
+        transform: translateY(0) rotate(-5deg);
+    }
+    50% {
+        transform: translateY(-12px) rotate(5deg);
+    }
+}
+
+.game-title {
+    color: #174b78;
+    font-size: 42px;
+    font-weight: 900;
+    margin: 12px 0;
+    letter-spacing: 2px;
+    text-shadow: 2px 3px 0 #b8eafa;
+}
+
+.menu-subtitle {
+    color: #5b7f96;
+    font-size: 17px;
+    margin-bottom: 28px;
+}
+
+.input-label {
+    display: block;
+    text-align: left;
+    color: #315d78;
+    font-weight: bold;
+    margin-bottom: 9px;
+}
+
+#player-name {
+    width: 100%;
+    padding: 15px;
+    border: 2px solid #cceaf5;
+    border-radius: 14px;
+    font-size: 16px;
+    box-sizing: border-box;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+#player-name:focus {
+    border-color: #42bde9;
+    box-shadow: 0 0 0 4px rgba(66, 189, 233, 0.15);
+}
+
+#start-button {
+    width: 100%;
+    margin-top: 22px;
+    padding: 17px;
+    border: none;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #ffdb55, #ffb82e);
+    color: #68460a;
+    font-size: 21px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    cursor: pointer;
+    box-shadow: 0 6px 0 #e69b20;
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+
+#start-button:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 9px 0 #e69b20;
+}
+
+#start-button:active {
+    transform: translateY(3px);
+    box-shadow: 0 3px 0 #e69b20;
+}
+
+#start-button:disabled {
+    opacity: 0.7;
+    cursor: wait;
+}
+
+.menu-footer {
+    color: #7895a7;
+    font-size: 13px;
+    margin-top: 25px;
+}
+
+/* Game HUD */
+#game-hud {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    right: 20px;
+    z-index: 5;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    pointer-events: none;
+}
+#airport-name {
+    position: fixed;
+    top: 85px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    background: white;
+    color: #174b75;
+    padding: 10px 22px;
+    border-radius: 12px;
+    font-weight: bold;
+    font-size: 15px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    text-align: center;
+}
+.hud-header {
+    background: white;
+    padding: 12px 18px;
+    border-radius: 14px;
+    color: #174b78;
+    font-weight: bold;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+#game-status {
+    display: inline-block;
+    margin-left: 12px;
+    color: #239b62;
+    font-size: 12px;
+}
+
+.hud-stats {
+    display: flex;
+    gap: 12px;
+}
+
+.hud-item {
+    min-width: 90px;
+    padding: 12px 16px;
+    background: white;
+    border-radius: 14px;
+    text-align: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.hud-item span {
+    display: block;
+    color: #668398;
+    font-size: 10px;
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+
+.hud-item strong {
+    color: #174b78;
+    font-size: 24px;
+}
+
+.game-over-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 100;
+}
+
+.game-over-modal[hidden] {
+    display: none;
+}
+
+.game-over-card {
+    background: white;
+    padding: 35px;
+    border-radius: 20px;
+    text-align: center;
+    width: 300px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+.game-over-card h2 {
+    color: #174b78;
+    font-size: 28px;
+}
+
+.game-over-card h3 {
+    color: #e0a526;
+    font-size: 24px;
+}
+
+.game-over-card p {
+    color: #555;
+}
+
+#play-again-button {
+    background: #e0a526;
+    color: white;
+    border: none;
+    padding: 14px 25px;
+    border-radius: 10px;
+    cursor: pointer;
+    font-weight: bold;
+}
+[hidden] {
+    display: none !important;
+}
     </style>
     <script type="module" src="/index.js"></script>
 </head>
 <body>
     <div id="game"></div>
-</body>
-</html>
+    <div id="game-hud">
+    <div class="hud-header">
+        <span>✈️ RUNWAY HOP</span>
+        <span id="game-status">PLAYING</span>
+    </div>
+
+    <div class="hud-stats">
+        <div class="hud-item">
+            <span>CURRENT ROW</span>
+            <strong id="current-row">0</strong>
+        </div>
+
+        <div class="hud-item">
+            <span>TOTAL HOPS</span>
+            <strong id="total-hops">0</strong>
+        </div>
+    </div>
+</div>
+    <div id="airport-name"></div>
+<div id="main-menu">
+    <div class="menu-card">
+
+        <div class="plane">✈️</div>
+
+        <h1 class="game-title">RUNWAY HOP</h1>
+
+        <p class="menu-subtitle">
+            Your next adventure is ready!
+        </p>
+
+        <label class="input-label" for="player-name">
+            PILOT NAME
+        </label>
+
+        <input
+            type="text"
+            id="player-name"
+            placeholder="Enter your name..."
+            maxlength="20"
+        >
+
+        <button id="start-button">
+            LET'S FLY! ✈️
+        </button>
+
+        <p class="menu-footer">
+            ✦ Ready for takeoff? ✦
+        </p>
+
+    </div>
+    </div>
+<div id="game-over-modal" class="game-over-modal" hidden>
+    <div class="game-over-card">
+        <h2>OOPS! ✈️</h2>
+        <h3>YOU LOST!</h3>
+        <p>Oops, you lost! Better luck next time.</p>
+        <button id="play-again-button">PLAY AGAIN</button>
+    </div>
+</div>
+<div id="win-modal" class="game-over-modal" hidden>
+    <div class="game-over-card">
+        <h2>AMAZING!</h2>
+<h3>YOU WON!</h3>
+<p>Congratulations! You made it!</p>
+        <button id="win-play-again-button">PLAY AGAIN</button>
+    </div>
+</div>
+    </body>
+    </html>
