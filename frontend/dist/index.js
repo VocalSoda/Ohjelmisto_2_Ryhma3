@@ -17,6 +17,32 @@ async function createGame(icao, playerName) {
   }
   return await response.json();
 }
+async function finishGame(gameId, row, hops, seconds, batteryLeft) {
+  const response = await fetch(`/api/games/${gameId}/finish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      row,
+      hops,
+      seconds,
+      battery_left: batteryLeft
+    })
+  });
+  if (!response.ok) {
+    throw new Error(`Could not finish game: ${response.status}`);
+  }
+  return await response.json();
+}
+async function sendProgress(gameId, row, hops, battery) {
+  const response = await fetch(`/api/games/${gameId}/progress`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ row, hops, battery })
+  });
+  if (!response.ok) {
+    throw new Error(`Could not save progress: ${response.status}`);
+  }
+}
 
 // node_modules/three/build/three.core.js
 var REVISION = "187";
@@ -34452,6 +34478,8 @@ var collisionSound = new Audio("/sounds/collision.wav");
 var gameOverSound = new Audio("/sounds/game-over.wav");
 var winSound = new Audio("/sounds/game-start.wav");
 winSound.volume = 0.4;
+var currentGameId = null;
+var gameStartTime = 0;
 var container = document.querySelector("#game");
 if (!container) throw new Error("Missing #game container");
 var game = createGame2(container);
@@ -34477,6 +34505,8 @@ async function startGame() {
   const playerName = nameInput.value.trim() || "Player";
   const airport = forcedIcao ? { icao: forcedIcao, name: forcedIcao } : await getRandomAirport();
   const level = await createGame(airport.icao, playerName);
+  currentGameId = level.game_id ?? null;
+  gameStartTime = Date.now();
   startLevel(level);
   const airportNameDisplay = document.querySelector("#airport-name");
   if (airportNameDisplay) {
@@ -34488,8 +34518,28 @@ attachInput(game);
 game.onRowChange = (row) => {
   currentRowDisplay.textContent = String(row);
   totalHopsDisplay.textContent = String(game.state.hops);
+  if (currentGameId !== null && row % 5 === 0) {
+    sendProgress(currentGameId, row, game.state.hops, 0).catch(console.error);
+  }
 };
 game.onFinish = (info) => {
+  if (currentGameId !== null) {
+    const seconds = Math.floor((Date.now() - gameStartTime) / 1e3);
+    finishGame(currentGameId, info.maxRow, info.hops, seconds, 0).then((result) => {
+      console.log("Final score:", result.score);
+      console.log("Best score:", result.best_score);
+      const scoreIds = ["final-score", "win-final-score"];
+      const bestIds = ["best-score", "win-best-score"];
+      scoreIds.forEach((id) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = String(result.score);
+      });
+      bestIds.forEach((id) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = String(result.best_score);
+      });
+    }).catch((error2) => console.error("Could not save final result:", error2));
+  }
   gameStatusDisplay.textContent = info.status.toUpperCase();
   if (info.status === "won") {
     winSound.currentTime = 0;
@@ -34548,10 +34598,33 @@ winPlayAgainButton?.addEventListener("click", async () => {
     alert("Could not restart the game. Please try again.");
   }
 });
+window.addEventListener("pagehide", () => {
+  if (currentGameId === null) return;
+  const data = JSON.stringify({
+    row: game.state.maxRow,
+    hops: game.state.hops,
+    battery: 0
+  });
+  const blob = new Blob([data], {
+    type: "application/json"
+  });
+  navigator.sendBeacon(
+    `/api/games/${currentGameId}/progress`,
+    blob
+  );
+});
+document.getElementById("back-to-menu-button")?.addEventListener("click", () => {
+  document.getElementById("game-over-modal").hidden = true;
+  menu.style.display = "flex";
+  menu.style.zIndex = "9999";
+});
+document.getElementById("win-back-to-menu-button")?.addEventListener("click", () => {
+  document.getElementById("win-modal").hidden = true;
+  menu.style.display = "flex";
+  menu.style.zIndex = "9999";
+});
 export {
-  createGame,
-  game,
-  getRandomAirport
+  game
 };
 /*! Bundled license information:
 
