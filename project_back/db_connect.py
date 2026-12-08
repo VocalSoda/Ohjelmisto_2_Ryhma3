@@ -62,7 +62,27 @@ def fetch_random_airport():
         "name": result[1],
     }
 
+def fetch_airport_list():
+    sql = """
+        SELECT ident, name, municipality, iso_country
+        FROM airport
+        WHERE ident REGEXP '^[A-Z]{4}$'
+        ORDER BY iso_country, name
+    """
+    cursor = connection.cursor()
+    cursor.execute(sql)
+    rows = cursor.fetchall()
+    cursor.close()
 
+    return [
+        {
+            "icao": row[0],
+            "name": row[1],
+            "city": row[2],
+            "country_code": row[3],
+        }
+        for row in rows
+    ]
 
 def fetch_info_game():
     sql = f"SELECT * FROM game1"

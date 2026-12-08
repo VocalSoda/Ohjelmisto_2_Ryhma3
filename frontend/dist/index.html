@@ -11,6 +11,7 @@
             height: 100%;
             margin: 0;
             overflow: hidden;
+            font-family: "Segoe UI", Arial, sans-serif;
         }
 
         #game {
@@ -21,404 +22,485 @@
         canvas {
             display: block;
         }
-        /* Main Menu */
 
-/* Main Menu */
-#main-menu {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    overflow: hidden;
-    background: linear-gradient(180deg, #54c8f2 0%, #a5e8f7 65%, #d9f7fa 100%);
-    z-index: 10;
-    padding: 20px;
-}
+        [hidden] {
+            display: none !important;
+        }
 
-/* Moving clouds */
-#main-menu::before,
-#main-menu::after {
-    content: "☁";
-    position: absolute;
-    color: white;
-    font-size: 100px;
-    opacity: 0.75;
-    animation: cloudMove 18s linear infinite;
-    pointer-events: none;
-}
+        /*  Main menu  */
+        #main-menu {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            overflow-y: auto;
+            background: linear-gradient(180deg, #54c8f2 0%, #a5e8f7 65%, #d9f7fa 100%);
+            z-index: 10;
+            padding: 20px;
+        }
 
-#main-menu::before {
-    top: 10%;
-    left: -120px;
-}
+        #main-menu::before,
+        #main-menu::after {
+            content: "☁";
+            position: fixed;
+            color: white;
+            font-size: 100px;
+            opacity: 0.75;
+            animation: cloudMove 18s linear infinite;
+            pointer-events: none;
+        }
 
-#main-menu::after {
-    top: 72%;
-    left: -180px;
-    font-size: 75px;
-    animation-duration: 25s;
-    animation-delay: -8s;
-}
+        #main-menu::before {
+            top: 10%;
+            left: -120px;
+        }
 
-@keyframes cloudMove {
-    from {
-        transform: translateX(0);
-    }
-    to {
-        transform: translateX(calc(100vw + 250px));
-    }
-}
+        #main-menu::after {
+            top: 72%;
+            left: -180px;
+            font-size: 75px;
+            animation-duration: 25s;
+            animation-delay: -8s;
+        }
 
-.menu-card {
-    position: relative;
-    z-index: 1;
-    width: 100%;
-    max-width: 430px;
-    padding: 35px 30px;
-    background: rgba(255, 255, 255, 0.92);
-    border: 4px solid white;
-    border-radius: 30px;
-    text-align: center;
-    box-shadow: 0 15px 35px rgba(29, 100, 140, 0.2);
-    box-sizing: border-box;
-    animation: cardAppear 0.7s ease-out;
-}
+        @keyframes cloudMove {
+            from { transform: translateX(0); }
+            to { transform: translateX(calc(100vw + 250px)); }
+        }
 
-@keyframes cardAppear {
-    from {
-        opacity: 0;
-        transform: translateY(25px) scale(0.95);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-}
+        .menu-card {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 430px;
+            margin: auto;
+            padding: 30px;
+            background: rgba(255, 255, 255, 0.94);
+            border: 4px solid white;
+            border-radius: 24px;
+            box-shadow: 0 15px 35px rgba(29, 100, 140, 0.2);
+            box-sizing: border-box;
+        }
 
-.plane {
-    font-size: 75px;
-    display: inline-block;
-    animation: planeFloat 2s ease-in-out infinite;
-}
+        .plane {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 54px;
+            text-align: center;
+        }
 
-@keyframes planeFloat {
-    0%, 100% {
-        transform: translateY(0) rotate(-5deg);
-    }
-    50% {
-        transform: translateY(-12px) rotate(5deg);
-    }
-}
+        .game-title {
+            margin: 4px 0 8px;
+            color: #174b78;
+            font-size: 36px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            text-align: center;
+        }
 
-.game-title {
-    color: #174b78;
-    font-size: 42px;
-    font-weight: 900;
-    margin: 12px 0;
-    letter-spacing: 2px;
-    text-shadow: 2px 3px 0 #b8eafa;
-}
+        .menu-subtitle {
+            margin: 0 0 20px;
+            color: #5b7f96;
+            font-size: 16px;
+            text-align: center;
+        }
 
-.menu-subtitle {
-    color: #5b7f96;
-    font-size: 17px;
-    margin-bottom: 28px;
-}
+        .input-label {
+            display: block;
+            margin: 14px 0 7px;
+            color: #315d78;
+            font-weight: 700;
+        }
 
-.input-label {
-    display: block;
-    text-align: left;
-    color: #315d78;
-    font-weight: bold;
-    margin-bottom: 9px;
-}
+        .menu-card input,
+        .menu-card select {
+            width: 100%;
+            min-width: 0;
+            padding: 11px 12px;
+            border: 2px solid #cceaf5;
+            border-radius: 9px;
+            background: #fff;
+            color: #23465d;
+            font-size: 15px;
+            box-sizing: border-box;
+            outline: none;
+        }
 
-#player-name {
-    width: 100%;
-    padding: 15px;
-    border: 2px solid #cceaf5;
-    border-radius: 14px;
-    font-size: 16px;
-    box-sizing: border-box;
-    outline: none;
-    transition: border-color 0.2s, box-shadow 0.2s;
-}
+        .menu-card input:focus,
+        .menu-card select:focus {
+            border-color: #42bde9;
+        }
 
-#player-name:focus {
-    border-color: #42bde9;
-    box-shadow: 0 0 0 4px rgba(66, 189, 233, 0.15);
-}
+        .airport-picker {
+            position: relative;
+            display: flex;
+            gap: 6px;
+        }
 
-#start-button {
-    width: 100%;
-    margin-top: 22px;
-    padding: 17px;
-    border: none;
-    border-radius: 16px;
-    background: linear-gradient(180deg, #ffdb55, #ffb82e);
-    color: #68460a;
-    font-size: 21px;
-    font-weight: 900;
-    letter-spacing: 1px;
-    cursor: pointer;
-    box-shadow: 0 6px 0 #e69b20;
-    transition: transform 0.15s, box-shadow 0.15s;
-}
+        .airport-picker select {
+            width: 42%;
+            padding: 10px 7px;
+            font-size: 13px;
+        }
 
-#start-button:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 9px 0 #e69b20;
-}
+        .airport-input-wrap {
+            position: relative;
+            flex: 1;
+            min-width: 0;
+        }
 
-#start-button:active {
-    transform: translateY(3px);
-    box-shadow: 0 3px 0 #e69b20;
-}
+        .airport-input-wrap input {
+            padding-right: 38px;
+        }
 
-#start-button:disabled {
-    opacity: 0.7;
-    cursor: wait;
-}
+        .airport-browse {
+            position: absolute;
+            top: 1px;
+            right: 1px;
+            width: 34px;
+            height: calc(100% - 2px);
+            border: 0;
+            border-radius: 7px;
+            background: transparent;
+            color: #315d78;
+            font-size: 16px;
+            cursor: pointer;
+        }
 
-.menu-footer {
-    color: #7895a7;
-    font-size: 13px;
-    margin-top: 25px;
-}
+        .airport-suggestions {
+            position: absolute;
+            top: calc(100% + 4px);
+            left: 0;
+            right: 0;
+            z-index: 20;
+            max-height: 230px;
+            overflow-y: auto;
+            padding: 4px;
+            border: 1px solid #b9dbe9;
+            border-radius: 8px;
+            background: white;
+            box-shadow: 0 5px 16px rgba(29, 100, 140, 0.18);
+        }
 
-/* Game HUD */
-#game-hud {
-    position: fixed;
-    top: 20px;
-    left: 20px;
-    right: 20px;
-    z-index: 5;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    pointer-events: none;
-}
-#airport-name {
-    position: fixed;
-    top: 85px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 10;
-    background: white;
-    color: #174b75;
-    padding: 10px 22px;
-    border-radius: 12px;
-    font-weight: bold;
-    font-size: 15px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    text-align: center;
-}
-.hud-header {
-    background: white;
-    padding: 12px 18px;
-    border-radius: 14px;
-    color: #174b78;
-    font-weight: bold;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-}
+        .airport-option {
+            display: block;
+            width: 100%;
+            padding: 8px 10px;
+            border: 0;
+            border-bottom: 1px solid #e8f1f5;
+            background: white;
+            color: #23465d;
+            text-align: left;
+            cursor: pointer;
+        }
 
-#game-status {
-    display: inline-block;
-    margin-left: 12px;
-    color: #239b62;
-    font-size: 12px;
-}
+        .airport-option:hover,
+        .airport-option:focus {
+            background: #eaf8fd;
+            outline: none;
+        }
 
-.hud-stats {
-    display: flex;
-    gap: 12px;
-}
+        .airport-option strong,
+        .airport-option span {
+            display: block;
+        }
 
-.hud-item {
-    min-width: 90px;
-    padding: 12px 16px;
-    background: white;
-    border-radius: 14px;
-    text-align: center;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-}
+        .airport-option span,
+        .airport-empty {
+            margin-top: 3px;
+            color: #668398;
+            font-size: 12px;
+        }
 
-.hud-item span {
-    display: block;
-    color: #668398;
-    font-size: 10px;
-    font-weight: bold;
-    margin-bottom: 5px;
-}
+        .airport-empty {
+            padding: 8px 10px;
+        }
 
-.hud-item strong {
-    color: #174b78;
-    font-size: 24px;
-}
+        .menu-footer {
+            margin: 18px 0 0;
+            color: #7895a7;
+            font-size: 13px;
+            text-align: center;
+        }
 
-.game-over-modal {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.65);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    z-index: 100;
-}
+        #menu-error {
+            margin: 12px 0 0;
+            color: #b3261e;
+            font-size: 13px;
+        }
 
-.game-over-modal[hidden] {
-    display: none;
-}
+        #start-button {
+            width: 100%;
+            margin-top: 22px;
+            padding: 15px;
+            border: 0;
+            border-radius: 4px;
+            background: linear-gradient(180deg, #ffdb55, #ffb82e);
+            color: #68460a;
+            font-size: 19px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #e69b20;
+        }
 
-.game-over-card {
-    background: white;
-    padding: 35px;
-    border-radius: 20px;
-    text-align: center;
-    width: 300px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-}
+        #start-button:hover {
+            background: #ffcf42;
+        }
 
-.game-over-card h2 {
-    color: #174b78;
-    font-size: 28px;
-}
+        #start-button:active {
+            transform: translateY(2px);
+            box-shadow: 0 3px 0 #e69b20;
+        }
 
-.game-over-card h3 {
-    color: #e0a526;
-    font-size: 24px;
-}
+        #start-button:disabled {
+            opacity: 0.7;
+            cursor: wait;
+        }
 
-.game-over-card p {
-    color: #555;
-}
+        /*  Game HUD  */
+        #game-hud {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            z-index: 5;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+        }
 
-#play-again-button {
-    background: #e0a526;
-    color: white;
-    border: none;
-    padding: 14px 25px;
-    border-radius: 10px;
-    cursor: pointer;
-    font-weight: bold;
-}
-[hidden] {
-    display: none !important;
-}
-#back-to-menu-button {
-    background: #e0a526;
-    color: white;
-    border: none;
-    padding: 14px 25px;
-    border-radius: 10px;
-    cursor: pointer;
-    font-weight: bold;
-}
-[hidden] {
-    display: none !important;
-}
-#win-back-to-menu-button {
-    background: #e0a526;
-    color: white;
-    border: none;
-    padding: 14px 25px;
-    border-radius: 10px;
-    cursor: pointer;
-    font-weight: bold;
-}
-[hidden] {
-    display: none !important;
-}
-#win-play-again-button {
-    background: #e0a526;
-    color: white;
-    border: none;
-    padding: 14px 25px;
-    border-radius: 10px;
-    cursor: pointer;
-    font-weight: bold;
-}
-[hidden] {
-    display: none !important;
-}
+        .hud-header,
+        .hud-item,
+        #airport-name,
+        #departure-name {
+            background: #f3f0e8;
+            border: 2px solid #111;
+            border-radius: 6px;
+            color: #111;
+        }
+
+        .hud-header {
+            padding: 12px 18px;
+            font-weight: 800;
+            letter-spacing: 1px;
+        }
+
+        #game-status {
+            display: inline-block;
+            margin-left: 12px;
+            color: #1b7a3d;
+            font-size: 12px;
+        }
+
+        .hud-stats {
+            display: flex;
+            gap: 12px;
+        }
+
+        .hud-item {
+            min-width: 90px;
+            padding: 10px 16px;
+            text-align: center;
+        }
+
+        .hud-item span {
+            display: block;
+            margin-bottom: 4px;
+            color: #555;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+
+        .hud-item strong {
+            color: #111;
+            font-size: 24px;
+        }
+
+        /*  Airport name boxes  */
+        #airport-name,
+        #departure-name {
+            position: fixed;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            max-width: 80vw;
+            padding: 8px 18px;
+            font-size: 15px;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        #airport-name {
+            top: 85px;
+        }
+
+        #departure-name {
+            bottom: 24px;
+        }
+
+        #airport-name:empty,
+        #departure-name:empty {
+            display: none;
+        }
+
+        .airport-tag {
+            display: block;
+            color: #666;
+            font-size: 10px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        /*  Win / lose modals  */
+        .game-over-modal {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.65);
+            z-index: 100;
+        }
+
+        .game-over-card {
+            width: 300px;
+            padding: 30px;
+            background: #f3f0e8;
+            border: 2px solid #111;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .game-over-card h2 {
+            margin: 0 0 6px;
+            color: #111;
+            font-size: 26px;
+        }
+
+        .game-over-card h3 {
+            margin: 0 0 12px;
+            color: #b57f00;
+            font-size: 22px;
+        }
+
+        .game-over-card p {
+            margin: 6px 0;
+            color: #444;
+        }
+
+        .game-over-card button {
+            margin: 14px 4px 0;
+            padding: 12px 20px;
+            border: 2px solid #111;
+            border-radius: 4px;
+            background: #f2b705;
+            color: #111;
+            font-weight: 800;
+            letter-spacing: 1px;
+            cursor: pointer;
+        }
+
+        .game-over-card button:hover {
+            background: #ffc81f;
+        }
     </style>
     <script type="module" src="/index.js"></script>
 </head>
 <body>
     <div id="game"></div>
+
     <div id="game-hud">
-    <div class="hud-header">
-        <span>✈️ RUNWAY HOP</span>
-        <span id="game-status">PLAYING</span>
-    </div>
-
-    <div class="hud-stats">
-        <div class="hud-item">
-            <span>CURRENT ROW</span>
-            <strong id="current-row">0</strong>
+        <div class="hud-header">
+            <span>RUNWAY HOP</span>
+            <span id="game-status">PLAYING</span>
         </div>
 
-        <div class="hud-item">
-            <span>TOTAL HOPS</span>
-            <strong id="total-hops">0</strong>
+        <div class="hud-stats">
+            <div class="hud-item">
+                <span>CURRENT ROW</span>
+                <strong id="current-row">0</strong>
+            </div>
+
+            <div class="hud-item">
+                <span>TOTAL HOPS</span>
+                <strong id="total-hops">0</strong>
+            </div>
         </div>
     </div>
-</div>
+
     <div id="airport-name"></div>
-<div id="main-menu">
-    <div class="menu-card">
+    <div id="departure-name"></div>
 
-        <div class="plane">✈️</div>
+    <div id="main-menu">
+        <div class="menu-card">
+            <div class="plane" aria-hidden="true">✈️</div>
+            <h1 class="game-title">RUNWAY HOP</h1>
+            <p class="menu-subtitle">Choose your flight</p>
 
-        <h1 class="game-title">RUNWAY HOP</h1>
+            <label class="input-label" for="player-name">PILOT NAME</label>
+            <input type="text" id="player-name" placeholder="Enter your name..." maxlength="20">
 
-        <p class="menu-subtitle">
-            Your next adventure is ready!
-        </p>
+            <label class="input-label" for="from-airport">FROM</label>
+            <div class="airport-picker">
+                <select id="from-country" aria-label="Departure country">
+                    <option value="">All countries</option>
+                </select>
+                <div class="airport-input-wrap">
+                    <input type="text" id="from-airport" placeholder="Type airport name or ICAO"
+                           autocomplete="off" aria-controls="from-suggestions" aria-autocomplete="list">
+                    <button class="airport-browse" id="from-browse" type="button"
+                            aria-label="Browse departure airports" title="Browse airports">▾</button>
+                    <div class="airport-suggestions" id="from-suggestions" role="listbox" hidden></div>
+                </div>
+            </div>
 
-        <label class="input-label" for="player-name">
-            PILOT NAME
-        </label>
+            <label class="input-label" for="to-airport">TO</label>
+            <div class="airport-picker">
+                <select id="to-country" aria-label="Destination country">
+                    <option value="">All countries</option>
+                </select>
+                <div class="airport-input-wrap">
+                    <input type="text" id="to-airport" placeholder="Type airport name or ICAO"
+                           autocomplete="off" aria-controls="to-suggestions" aria-autocomplete="list">
+                    <button class="airport-browse" id="to-browse" type="button"
+                            aria-label="Browse destination airports" title="Browse airports">▾</button>
+                    <div class="airport-suggestions" id="to-suggestions" role="listbox" hidden></div>
+                </div>
+            </div>
 
-        <input
-            type="text"
-            id="player-name"
-            placeholder="Enter your name..."
-            maxlength="20"
-        >
+            <p id="menu-error" hidden></p>
 
-        <button id="start-button">
-            LET'S FLY! ✈️
-        </button>
-
-        <p class="menu-footer">
-            ✦ Ready for takeoff? ✦
-        </p>
-
+            <button id="start-button">LET'S FLY!</button>
+            <p class="menu-footer">Ready for takeoff?</p>
+        </div>
     </div>
+
+    <div id="game-over-modal" class="game-over-modal" hidden>
+        <div class="game-over-card">
+            <h2>OOPS!</h2>
+            <h3>YOU LOST!</h3>
+            <p>Oops, you lost! Better luck next time.</p>
+            <p>Score: <span id="final-score">0</span></p>
+            <p>Best Score: <span id="best-score">0</span></p>
+            <button id="play-again-button">PLAY AGAIN</button>
+            <button id="back-to-menu-button">BACK TO MENU</button>
+        </div>
     </div>
-<div id="game-over-modal" class="game-over-modal" hidden>
-    <div class="game-over-card">
-        <h2>OOPS! ✈️</h2>
-        <h3>YOU LOST!</h3>
-        <p>Oops, you lost! Better luck next time.</p>
-        <p>Score: <span id="final-score">0</span></p>
-        <p>Best Score: <span id="best-score">0</span></p>
-        <button id="play-again-button">PLAY AGAIN</button>
-        <button id="back-to-menu-button">BACK TO MENU</button>
+
+    <div id="win-modal" class="game-over-modal" hidden>
+        <div class="game-over-card">
+            <h2>AMAZING!</h2>
+            <h3>YOU WON!</h3>
+            <p>Congratulations! You made it!</p>
+            <p>Score: <span id="win-final-score">0</span></p>
+            <p>Best Score: <span id="win-best-score">0</span></p>
+            <button id="win-play-again-button">PLAY AGAIN</button>
+            <button id="win-back-to-menu-button">BACK TO MENU</button>
+        </div>
     </div>
-</div>
-<div id="win-modal" class="game-over-modal" hidden>
-    <div class="game-over-card">
-        <h2>AMAZING!</h2>
-<h3>YOU WON!</h3>
-<p>Congratulations! You made it!</p>
-        <p>Score: <span id="win-final-score">0</span></p>
-        <p>Best Score: <span id="win-best-score">0</span></p>
-        <button id="win-play-again-button">PLAY AGAIN</button>
-        <button id="win-back-to-menu-button">BACK TO MENU</button>
-    </div>
-</div>
-    </body>
-    </html>
+</body>
+</html>

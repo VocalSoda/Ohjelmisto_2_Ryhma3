@@ -1,6 +1,6 @@
 import json
 import os
-
+from db_connect import fetch_airport_list
 from flask import Flask, jsonify, request, send_from_directory
 
 from db_connect import fetch_info as fetch_data
@@ -137,7 +137,9 @@ def get_result(game_id):
 
     return jsonify(result)
 
-
+@app.route('/api/airports', methods=['GET'])
+def get_airport_list():
+    return jsonify(fetch_airport_list())
 
 if __name__ == '__main__':
     app.run(use_reloader=True, host='127.0.0.1', port=5000)

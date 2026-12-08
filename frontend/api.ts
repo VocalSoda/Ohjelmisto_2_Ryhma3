@@ -1,15 +1,5 @@
 import type { Airport, Level } from "./types";
 
-export async function getRandomAirport(): Promise<Airport> {
-    const response = await fetch("/api/airport/random");
-
-    if (!response.ok) {
-        throw new Error(`Could not pick airport: ${response.status}`);
-    }
-    
-    return (await response.json()) as Airport;
-}
-
 export async function createGame(icao: string, playerName: string): Promise<Level> {
     const response = await fetch("/api/games", {
         method: "POST",
@@ -70,4 +60,14 @@ export async function sendProgress(
     if (!response.ok) {
         throw new Error(`Could not save progress: ${response.status}`);
     }
+}
+
+export async function getAirports(): Promise<Airport[]> {
+    const response = await fetch("/api/airports");
+
+    if (!response.ok) {
+        throw new Error(`Could not load airports: ${response.status}`);
+    }
+
+    return (await response.json()) as Airport[];
 }

@@ -1,11 +1,4 @@
 // api.ts
-async function getRandomAirport() {
-  const response = await fetch("/api/airport/random");
-  if (!response.ok) {
-    throw new Error(`Could not pick airport: ${response.status}`);
-  }
-  return await response.json();
-}
 async function createGame(icao, playerName) {
   const response = await fetch("/api/games", {
     method: "POST",
@@ -42,6 +35,13 @@ async function sendProgress(gameId, row, hops, battery) {
   if (!response.ok) {
     throw new Error(`Could not save progress: ${response.status}`);
   }
+}
+async function getAirports() {
+  const response = await fetch("/api/airports");
+  if (!response.ok) {
+    throw new Error(`Could not load airports: ${response.status}`);
+  }
+  return await response.json();
 }
 
 // node_modules/three/build/three.core.js
@@ -34480,19 +34480,154 @@ var winSound = new Audio("/sounds/game-start.wav");
 winSound.volume = 0.4;
 var currentGameId = null;
 var gameStartTime = 0;
+var airports = [];
+var currentFrom = null;
+var currentTo = null;
 var container = document.querySelector("#game");
 if (!container) throw new Error("Missing #game container");
 var game = createGame2(container);
-var params = new URLSearchParams(window.location.search);
-var forcedIcao = params.get("icao");
 var menu = document.querySelector("#main-menu");
 var nameInput = document.querySelector("#player-name");
+var fromInput = document.querySelector("#from-airport");
+var toInput = document.querySelector("#to-airport");
+var fromCountry = document.querySelector("#from-country");
+var toCountry = document.querySelector("#to-country");
+var fromSuggestions = document.querySelector("#from-suggestions");
+var toSuggestions = document.querySelector("#to-suggestions");
+var fromBrowseButton = document.querySelector("#from-browse");
+var toBrowseButton = document.querySelector("#to-browse");
+var menuError = document.querySelector("#menu-error");
 var startButton = document.querySelector("#start-button");
 var currentRowDisplay = document.querySelector("#current-row");
 var totalHopsDisplay = document.querySelector("#total-hops");
 var gameStatusDisplay = document.querySelector("#game-status");
-if (!menu || !nameInput || !startButton || !currentRowDisplay || !totalHopsDisplay || !gameStatusDisplay) {
+var arrivalDisplay = document.querySelector("#airport-name");
+var departureDisplay = document.querySelector("#departure-name");
+if (!menu || !nameInput || !fromInput || !toInput || !fromCountry || !toCountry || !fromSuggestions || !toSuggestions || !fromBrowseButton || !toBrowseButton || !menuError || !startButton || !currentRowDisplay || !totalHopsDisplay || !gameStatusDisplay || !arrivalDisplay || !departureDisplay) {
   throw new Error("Missing menu elements");
+}
+var airportLabel = (airport) => `${airport.icao} - ${airport.name}`;
+var countryNames = new Intl.DisplayNames(["en"], { type: "region" });
+function getCountryName(code) {
+  return countryNames.of(code) ?? code;
+}
+async function loadAirports() {
+  airports = await getAirports();
+  const countries = [...new Set(airports.map((airport) => airport.country_code).filter((code) => Boolean(code)))].sort((a, b) => getCountryName(a).localeCompare(getCountryName(b)));
+  for (const select of [fromCountry, toCountry]) {
+    select.replaceChildren(new Option("All countries", ""));
+    for (const code of countries) {
+      select.add(new Option(`${getCountryName(code)} (${code})`, code));
+    }
+  }
+  document.querySelectorAll(".airport-picker").forEach((picker) => {
+    picker.dispatchEvent(new CustomEvent("airports-loaded"));
+  });
+}
+function findAirport(text) {
+  const value = text.trim().toLowerCase();
+  if (!value) return void 0;
+  return airports.find((airport) => airportLabel(airport).toLowerCase() === value || airport.icao.toLowerCase() === value);
+}
+function setupAirportPicker(input, country, suggestions, browseButton) {
+  const picker = input.closest(".airport-picker");
+  if (!picker) throw new Error("Missing airport picker container");
+  let filteredAirports = [];
+  let renderedCount = 0;
+  const pageSize = 50;
+  function renderMore() {
+    const nextAirports = filteredAirports.slice(renderedCount, renderedCount + pageSize);
+    for (const airport of nextAirports) {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "airport-option";
+      option.setAttribute("role", "option");
+      const title = document.createElement("strong");
+      title.textContent = airport.name;
+      const details = document.createElement("span");
+      details.textContent = [airport.icao, airport.city, airport.country_code ? getCountryName(airport.country_code) : void 0].filter(Boolean).join(" · ");
+      option.append(title, details);
+      option.addEventListener("click", () => {
+        if (airport.country_code) country.value = airport.country_code;
+        input.value = airportLabel(airport);
+        suggestions.hidden = true;
+        input.focus();
+      });
+      suggestions.append(option);
+    }
+    renderedCount += nextAirports.length;
+    if (renderedCount === 0) {
+      const empty = document.createElement("p");
+      empty.className = "airport-empty";
+      empty.textContent = "No matching airports.";
+      suggestions.append(empty);
+    }
+  }
+  function updateSuggestions() {
+    const query = input.value.trim().toLocaleLowerCase();
+    const selectedCountry = country.value;
+    filteredAirports = airports.filter((airport) => {
+      if (selectedCountry && airport.country_code !== selectedCountry) return false;
+      if (!query) return true;
+      const searchable = [airport.name, airport.icao, airport.city, airport.country_code, airport.country_code ? getCountryName(airport.country_code) : void 0].filter(Boolean).join(" ").toLocaleLowerCase();
+      return searchable.includes(query);
+    });
+    suggestions.replaceChildren();
+    renderedCount = 0;
+    suggestions.hidden = false;
+    renderMore();
+  }
+  input.addEventListener("input", updateSuggestions);
+  input.addEventListener("focus", () => {
+    if (input.value) updateSuggestions();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (suggestions.hidden) updateSuggestions();
+      suggestions.querySelector(".airport-option")?.focus();
+    } else if (event.key === "Escape") {
+      suggestions.hidden = true;
+    }
+  });
+  country.addEventListener("change", () => {
+    input.value = "";
+    updateSuggestions();
+  });
+  browseButton.addEventListener("click", () => {
+    if (suggestions.hidden) {
+      input.value = "";
+      updateSuggestions();
+      input.focus();
+    } else {
+      suggestions.hidden = true;
+    }
+  });
+  suggestions.addEventListener("scroll", () => {
+    if (suggestions.scrollTop + suggestions.clientHeight >= suggestions.scrollHeight - 24 && renderedCount < filteredAirports.length) {
+      renderMore();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!picker.contains(event.target)) suggestions.hidden = true;
+  });
+  picker.addEventListener("airports-loaded", () => {
+    if (!suggestions.hidden) updateSuggestions();
+  });
+}
+function showAirportBox(element, tag, airport) {
+  const tagElement = document.createElement("span");
+  tagElement.className = "airport-tag";
+  tagElement.textContent = tag;
+  element.replaceChildren(tagElement, `${airport.name} (${airport.icao})`);
+}
+function showMenuError(message) {
+  menuError.textContent = message;
+  menuError.hidden = false;
+}
+function showMenu() {
+  menu.style.display = "flex";
+  menu.style.zIndex = "9999";
 }
 function startLevel(level) {
   game.load(level);
@@ -34502,19 +34637,21 @@ function startLevel(level) {
   gameStatusDisplay.textContent = "PLAYING";
 }
 async function startGame() {
+  if (!currentFrom || !currentTo) {
+    throw new Error("No airports selected");
+  }
   const playerName = nameInput.value.trim() || "Player";
-  const airport = forcedIcao ? { icao: forcedIcao, name: forcedIcao } : await getRandomAirport();
-  const level = await createGame(airport.icao, playerName);
+  const level = await createGame(currentTo.icao, playerName);
   currentGameId = level.game_id ?? null;
   gameStartTime = Date.now();
   startLevel(level);
-  const airportNameDisplay = document.querySelector("#airport-name");
-  if (airportNameDisplay) {
-    airportNameDisplay.textContent = `${airport.name} (${airport.icao})`;
-  }
+  showAirportBox(arrivalDisplay, "To", currentTo);
+  showAirportBox(departureDisplay, "From", currentFrom);
   menu.style.display = "none";
 }
 attachInput(game);
+setupAirportPicker(fromInput, fromCountry, fromSuggestions, fromBrowseButton);
+setupAirportPicker(toInput, toCountry, toSuggestions, toBrowseButton);
 game.onRowChange = (row) => {
   currentRowDisplay.textContent = String(row);
   totalHopsDisplay.textContent = String(game.state.hops);
@@ -34562,6 +34699,19 @@ game.onFinish = (info) => {
   }
 };
 startButton.addEventListener("click", () => {
+  const from = findAirport(fromInput.value);
+  const to = findAirport(toInput.value);
+  if (!from || !to) {
+    showMenuError("Please pick both airports from the list.");
+    return;
+  }
+  if (from.icao === to.icao) {
+    showMenuError("Departure and destination must be different.");
+    return;
+  }
+  menuError.hidden = true;
+  currentFrom = from;
+  currentTo = to;
   startButton.disabled = true;
   startButton.textContent = "LOADING...";
   startGame().catch((error2) => {
@@ -34569,7 +34719,7 @@ startButton.addEventListener("click", () => {
     alert("Could not start the game. Please try again.");
   }).finally(() => {
     startButton.disabled = false;
-    startButton.textContent = "START GAME";
+    startButton.textContent = "LET'S FLY!";
   });
 });
 var playAgainButton = document.querySelector("#play-again-button");
@@ -34615,13 +34765,15 @@ window.addEventListener("pagehide", () => {
 });
 document.getElementById("back-to-menu-button")?.addEventListener("click", () => {
   document.getElementById("game-over-modal").hidden = true;
-  menu.style.display = "flex";
-  menu.style.zIndex = "9999";
+  showMenu();
 });
 document.getElementById("win-back-to-menu-button")?.addEventListener("click", () => {
   document.getElementById("win-modal").hidden = true;
-  menu.style.display = "flex";
-  menu.style.zIndex = "9999";
+  showMenu();
+});
+loadAirports().catch((error) => {
+  console.error(error);
+  showMenuError("Could not load the airport list.");
 });
 export {
   game

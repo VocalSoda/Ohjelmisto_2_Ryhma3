@@ -12,6 +12,8 @@ export interface LevelObstacle {
 export interface Airport {
     icao: string;
     name: string;
+    city?: string | null;
+    country_code?: string | null;
     completed?: boolean;
     best_score?: number;
 }
