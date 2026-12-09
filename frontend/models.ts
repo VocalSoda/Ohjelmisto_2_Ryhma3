@@ -65,6 +65,28 @@ function prepareRoadTile(source: THREE.Group): THREE.Group {
     });
 }
 
+function addGroundShadow(group: THREE.Group): THREE.Group {
+    const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+    const worldWidth = Math.max(size.x, size.z);
+    const radius = (worldWidth / 2) / group.scale.x;
+
+    const shadow = new THREE.Mesh(
+        new THREE.CircleGeometry(radius, 24),
+        new THREE.MeshBasicMaterial({
+            color: 0x000000,
+            transparent: true,
+            opacity: 0.2,
+            depthWrite: false,
+        }),
+    );
+
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02 / group.scale.y;
+    group.add(shadow);
+
+    return group;
+}
+
 function addShadow(group: THREE.Group, width: number, depth: number): void {
     const shadow = new THREE.Mesh(
         new THREE.PlaneGeometry(width, depth),
@@ -191,7 +213,8 @@ export function createStaticObstacle(models: ModelSet, kind: string, width: numb
         : kind === "building2"
             ? models.obstacle2
             : models.obstacle1;
-    const baseWidth = isTree ? 1.2 : 3;
+    // Match the prepared model width so buildings fill the tiles they occupy.
+    const baseWidth = isTree ? 1.2 : 2;
     const mesh = model.clone(true);
 
     mesh.scale.multiplyScalar(width / baseWidth);
@@ -264,18 +287,18 @@ export async function loadModels(): Promise<ModelSet> {
             depth: 6.5,
         }),
         
-        obstacle1: prepareModel(obstacle1.scene, {
+        obstacle1: addGroundShadow(prepareModel(obstacle1.scene, {
             rotationX: 0,
             rotationY: 0,
             width: 2,
             depth: 2,
-        }),
+        })),
 
-        obstacle2: prepareModel(obstacle2.scene, {
+        obstacle2: addGroundShadow(prepareModel(obstacle2.scene, {
             rotationX: 0,
             rotationY: 0,
             width: 2,
             depth: 2,
-        }),
+        })),
     };
 }
