@@ -128,7 +128,13 @@ def lane_gen(seed):
                 width = tree_width if kind == "tree" else building_width
 
                 for _ in range(20):
-                    x = rng.uniform(-10, 10 - width)
+                    cell = rng.randint(-6, 6)
+                    # Snap each blocker to a player cell so it fills exactly
+                    # the tile a player would stand on.
+                    x = cell * tile_width - width / 2
+
+                    if x < -10 or x + width > 10:
+                        continue
 
                     if all(
                         x + width + 0.6 <= blocker["x"]
@@ -274,7 +280,7 @@ def lane_gen(seed):
 
 
 
-GENERATOR_VERSION = "v3"
+GENERATOR_VERSION = "v4"
 
 def seed_for(from_icao, to_icao):
     text = f"{from_icao.upper()}:{to_icao.upper()}:{GENERATOR_VERSION}"
