@@ -5,10 +5,13 @@ import type { Direction, FinishInfo, FinishReason, Game, GameState, GameStatus, 
 import { buildWorld, collides, FIELD_WIDTH, moveObstacles, PLAYER_MAX_X, PLAYER_MIN_X, toServerX } from "./world";
 import type { WorldView } from "./world";
 
-const VIEW_WIDTH = 19;
+const VIEW_WIDTH = 21;
 const MIN_VIEW_HEIGHT = 9;
-const CAMERA_HEIGHT = 11;
-const CAMERA_DISTANCE = 15;
+// Isometric view shifted right so the side scenery is visible.
+const CAMERA_OFFSET_X = -7;
+const CAMERA_HEIGHT = 13;
+const CAMERA_DISTANCE = 13;
+const CAMERA_FOCUS_X = 0;
 const LOOK_AHEAD = 4;
 const CAMERA_DAMPING = 6;
 const OUT_OF_VIEW_MARGIN = 1;
@@ -78,10 +81,10 @@ export function createGame(container: HTMLElement): Game {
     const playerPosition = new THREE.Vector3(0, 0, 0);
     const hopFrom = new THREE.Vector3(0, 0, 0);
     const hopTo = new THREE.Vector3(0, 0, 0);
-    const focus = new THREE.Vector3(0, 0, -LOOK_AHEAD);
+    const focus = new THREE.Vector3(CAMERA_FOCUS_X, 0, -LOOK_AHEAD);
 
     const desiredFocus = new THREE.Vector3();
-    const cameraOffset = new THREE.Vector3(0, CAMERA_HEIGHT, CAMERA_DISTANCE);
+    const cameraOffset = new THREE.Vector3(CAMERA_OFFSET_X, CAMERA_HEIGHT, CAMERA_DISTANCE);
 
     const projected = new THREE.Vector3();
 
@@ -142,7 +145,7 @@ export function createGame(container: HTMLElement): Game {
         
         player.position.copy(playerPosition);
         
-        focus.set(0, 0, -lookAhead);
+        focus.set(CAMERA_FOCUS_X, 0, -lookAhead);
         
         shadow.position.set(0, 0.02, 0);
         shadow.scale.setScalar(1);
@@ -293,7 +296,8 @@ export function createGame(container: HTMLElement): Game {
         const viewHeight = Math.max(VIEW_WIDTH / aspect, MIN_VIEW_HEIGHT);
         const viewWidth = viewHeight * aspect;
         
-        wrapHalfWidth = viewWidth / 2 + 1;
+        // Wrap inside the side tree line so vehicles disappear behind the scenery.
+        wrapHalfWidth = FIELD_WIDTH / 2 + 2;
         
         lookAhead = Math.max(LOOK_AHEAD, viewHeight / 2 - 2);
 
@@ -313,7 +317,7 @@ export function createGame(container: HTMLElement): Game {
         
         const focusRow = Math.min(state.maxRow + lookAhead, maxFocusRow);
 
-        desiredFocus.set(0, 0, -focusRow);
+        desiredFocus.set(CAMERA_FOCUS_X, 0, -focusRow);
         
         focus.lerp(desiredFocus, 1 - Math.exp(-CAMERA_DAMPING * delta));
         camera.position.copy(focus).add(cameraOffset);

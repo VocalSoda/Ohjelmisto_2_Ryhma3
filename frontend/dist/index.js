@@ -33923,6 +33923,85 @@ function createWindsock() {
   group.add(sock);
   return group;
 }
+function createRandom(seed) {
+  const text = String(seed ?? "runway-hop");
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  let state = hash >>> 0;
+  return () => {
+    state = state + 1831565813 | 0;
+    let value = Math.imul(state ^ state >>> 15, 1 | state);
+    value = value + Math.imul(value ^ value >>> 7, 61 | value) ^ value;
+    return ((value ^ value >>> 14) >>> 0) / 4294967296;
+  };
+}
+function addSideScenery(group, models, rows, seed) {
+  const random = createRandom(seed);
+  const sideX = FIELD_WIDTH / 2;
+  const buildingRows = /* @__PURE__ */ new Set();
+  for (let row = 0; row < rows; row += 2) {
+    const hasNeighbour = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) < 4);
+    if (!hasNeighbour && random() < 0.14) {
+      buildingRows.add(row);
+    }
+  }
+  for (let row = 0; row < rows; row += 2) {
+    const z = -row + (random() - 0.5) * 0.6;
+    if (buildingRows.has(row)) {
+      const building = (random() < 0.5 ? models.obstacle1 : models.obstacle2).clone(true);
+      const scale2 = 0.5 + random() * 0.15;
+      building.scale.multiplyScalar(scale2);
+      building.position.set(sideX + 1.4 + random() * 1, 0, z);
+      building.rotation.y = (random() - 0.5) * 0.35;
+      group.add(building);
+      continue;
+    }
+    const nearBuilding = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) <= 2);
+    if (nearBuilding) {
+      continue;
+    }
+    const tree = models.sideTrees.clone(true);
+    const scale = 0.45 + random() * 0.2;
+    tree.scale.multiplyScalar(scale);
+    tree.position.set(sideX + 1.4 + random() * 1.4, 0, z);
+    tree.rotation.y = (random() - 0.5) * 0.35;
+    group.add(tree);
+  }
+}
+function addEdgeScenery(group, models, rows, seed) {
+  const random = createRandom(`${String(seed ?? "runway-hop")}:edges`);
+  const bands = [
+    { start: 4.5, step: 3, direction: 1 },
+    { start: -(rows - 1) - 2.5, step: 4, direction: -1 }
+  ];
+  for (const band of bands) {
+    for (let depth = 0; depth < 2; depth += 1) {
+      const z = band.start + band.direction * depth * band.step + (random() - 0.5) * 1.5;
+      for (let x = -14; x <= 16; x += 5) {
+        const px = x + (random() - 0.5) * 3;
+        const roll = random();
+        if (roll < 0.22) {
+          const building = (random() < 0.5 ? models.obstacle1 : models.obstacle2).clone(true);
+          const scale = 0.6 + random() * 0.3;
+          building.scale.multiplyScalar(scale);
+          building.position.set(px, 0, z + (random() - 0.5) * 1.5);
+          building.rotation.y = (random() - 0.5) * 0.5;
+          group.add(building);
+        } else if (roll < 0.82) {
+          const tree = models.sideTrees.clone(true);
+          const scale = 0.6 + random() * 0.4;
+          tree.scale.multiplyScalar(scale);
+          tree.position.set(px, 0, z + (random() - 0.5) * 1.5);
+          tree.rotation.y = (random() - 0.5) * 0.5;
+          group.add(tree);
+        }
+      }
+    }
+  }
+}
 function addScenery(group, models, rows, lanes) {
   const medians = [];
   for (let row = 1; row < rows - 1; row += 1) {
@@ -33933,29 +34012,6 @@ function addScenery(group, models, rows, lanes) {
   const redRow = medians[0] ?? 0;
   const grayRow = medians[medians.length - 1] ?? rows - 1;
   const towerRow = medians.length >= 2 ? medians[Math.floor((medians.length - 1) / 2)] : null;
-  function isBlocked(row, side) {
-    if (row === redRow && side === -1) {
-      return true;
-    }
-    if (row === grayRow && side === 1) {
-      return true;
-    }
-    return towerRow === row && side === 1;
-  }
-  medians.forEach((row, index) => {
-    const side = index % 2 === 0 ? -1 : 1;
-    if (!isBlocked(row, side)) {
-      const trees = models.sideTrees.clone(true);
-      trees.position.set(side * SCENERY_OFFSET, 0, -row);
-      group.add(trees);
-    }
-    if (!isBlocked(row, -side)) {
-      const bush = models.sideTrees.clone(true);
-      bush.scale.multiplyScalar(0.55);
-      bush.position.set(-side * SCENERY_OFFSET, 0, -row);
-      group.add(bush);
-    }
-  });
   const red = models.obstacle1.clone(true);
   red.scale.multiplyScalar(0.65);
   red.position.set(-BUILDING_OFFSET, 0, -redRow);
@@ -34008,6 +34064,8 @@ function buildWorld(models, level) {
     group.add(floor);
   }
   addScenery(group, models, rows, lanes);
+  addSideScenery(group, models, rows, level.seed ?? level.game_id ?? level.airport?.icao);
+  addEdgeScenery(group, models, rows, level.seed ?? level.game_id ?? level.airport?.icao);
   const obstacles = [];
   for (const lane of lanes.values()) {
     for (const obstacle of lane.obstacles) {
@@ -34063,10 +34121,12 @@ function toServerX(x) {
 }
 
 // game.ts
-var VIEW_WIDTH = 19;
+var VIEW_WIDTH = 21;
 var MIN_VIEW_HEIGHT = 9;
-var CAMERA_HEIGHT = 11;
-var CAMERA_DISTANCE = 15;
+var CAMERA_OFFSET_X = -7;
+var CAMERA_HEIGHT = 13;
+var CAMERA_DISTANCE = 13;
+var CAMERA_FOCUS_X = 0;
 var LOOK_AHEAD = 4;
 var CAMERA_DAMPING = 6;
 var OUT_OF_VIEW_MARGIN = 1;
@@ -34120,9 +34180,9 @@ function createGame2(container2) {
   const playerPosition = new Vector3(0, 0, 0);
   const hopFrom = new Vector3(0, 0, 0);
   const hopTo = new Vector3(0, 0, 0);
-  const focus = new Vector3(0, 0, -LOOK_AHEAD);
+  const focus = new Vector3(CAMERA_FOCUS_X, 0, -LOOK_AHEAD);
   const desiredFocus = new Vector3();
-  const cameraOffset = new Vector3(0, CAMERA_HEIGHT, CAMERA_DISTANCE);
+  const cameraOffset = new Vector3(CAMERA_OFFSET_X, CAMERA_HEIGHT, CAMERA_DISTANCE);
   const projected = new Vector3();
   let models = null;
   let world = null;
@@ -34165,7 +34225,7 @@ function createGame2(container2) {
     hopFrom.set(0, 0, 0);
     hopTo.set(0, 0, 0);
     player.position.copy(playerPosition);
-    focus.set(0, 0, -lookAhead);
+    focus.set(CAMERA_FOCUS_X, 0, -lookAhead);
     shadow.position.set(0, 0.02, 0);
     shadow.scale.setScalar(1);
     rebuildWorld();
@@ -34272,7 +34332,7 @@ function createGame2(container2) {
     const aspect2 = width / height;
     const viewHeight = Math.max(VIEW_WIDTH / aspect2, MIN_VIEW_HEIGHT);
     const viewWidth = viewHeight * aspect2;
-    wrapHalfWidth = viewWidth / 2 + 1;
+    wrapHalfWidth = FIELD_WIDTH / 2 + 2;
     lookAhead = Math.max(LOOK_AHEAD, viewHeight / 2 - 2);
     camera.left = -viewWidth / 2;
     camera.right = viewWidth / 2;
@@ -34283,7 +34343,7 @@ function createGame2(container2) {
   function updateCamera(delta) {
     const maxFocusRow = world ? Math.max(0, world.rows - 1 - 3) : state.maxRow + LOOK_AHEAD;
     const focusRow = Math.min(state.maxRow + lookAhead, maxFocusRow);
-    desiredFocus.set(0, 0, -focusRow);
+    desiredFocus.set(CAMERA_FOCUS_X, 0, -focusRow);
     focus.lerp(desiredFocus, 1 - Math.exp(-CAMERA_DAMPING * delta));
     camera.position.copy(focus).add(cameraOffset);
     if (shake > 0) {

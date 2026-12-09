@@ -209,6 +209,122 @@ function createWindsock(): THREE.Group {
     return group;
 }
 
+function createRandom(seed: string | number | undefined): () => number {
+    const text = String(seed ?? "runway-hop");
+    let hash = 2166136261;
+
+    for (let index = 0; index < text.length; index += 1) {
+        hash ^= text.charCodeAt(index);
+        hash = Math.imul(hash, 16777619);
+    }
+
+    let state = hash >>> 0;
+
+    return () => {
+        state = (state + 0x6d2b79f5) | 0;
+
+        let value = Math.imul(state ^ (state >>> 15), 1 | state);
+
+        value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+function addSideScenery(
+    group: THREE.Group,
+    models: ModelSet,
+    rows: number,
+    seed: string | number | undefined,
+): void {
+    const random = createRandom(seed);
+    const sideX = FIELD_WIDTH / 2;
+    const buildingRows = new Set<number>();
+
+    for (let row = 0; row < rows; row += 2) {
+        const hasNeighbour = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) < 4);
+
+        if (!hasNeighbour && random() < 0.14) {
+            buildingRows.add(row);
+        }
+    }
+
+    for (let row = 0; row < rows; row += 2) {
+        const z = -row + (random() - 0.5) * 0.6;
+
+        if (buildingRows.has(row)) {
+            const building = (random() < 0.5 ? models.obstacle1 : models.obstacle2).clone(true);
+            const scale = 0.5 + random() * 0.15;
+
+            building.scale.multiplyScalar(scale);
+            building.position.set(sideX + 1.4 + random() * 1.0, 0, z);
+            building.rotation.y = (random() - 0.5) * 0.35;
+
+            group.add(building);
+            continue;
+        }
+
+        const nearBuilding = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) <= 2);
+
+        if (nearBuilding) {
+            continue;
+        }
+
+        const tree = models.sideTrees.clone(true);
+        const scale = 0.45 + random() * 0.2;
+
+        tree.scale.multiplyScalar(scale);
+        tree.position.set(sideX + 1.4 + random() * 1.4, 0, z);
+        tree.rotation.y = (random() - 0.5) * 0.35;
+
+        group.add(tree);
+    }
+}
+
+function addEdgeScenery(
+    group: THREE.Group,
+    models: ModelSet,
+    rows: number,
+    seed: string | number | undefined,
+): void {
+    const random = createRandom(`${String(seed ?? "runway-hop")}:edges`);
+    const bands = [
+        { start: 4.5, step: 3, direction: 1 },
+        { start: -(rows - 1) - 2.5, step: 4, direction: -1 },
+    ];
+
+    for (const band of bands) {
+        for (let depth = 0; depth < 2; depth += 1) {
+            const z = band.start + band.direction * depth * band.step + (random() - 0.5) * 1.5;
+
+            for (let x = -14; x <= 16; x += 5) {
+                const px = x + (random() - 0.5) * 3;
+                const roll = random();
+
+                if (roll < 0.22) {
+                    const building = (random() < 0.5 ? models.obstacle1 : models.obstacle2).clone(true);
+                    const scale = 0.6 + random() * 0.3;
+
+                    building.scale.multiplyScalar(scale);
+                    building.position.set(px, 0, z + (random() - 0.5) * 1.5);
+                    building.rotation.y = (random() - 0.5) * 0.5;
+
+                    group.add(building);
+                } else if (roll < 0.82) {
+                    const tree = models.sideTrees.clone(true);
+                    const scale = 0.6 + random() * 0.4;
+
+                    tree.scale.multiplyScalar(scale);
+                    tree.position.set(px, 0, z + (random() - 0.5) * 1.5);
+                    tree.rotation.y = (random() - 0.5) * 0.5;
+
+                    group.add(tree);
+                }
+            }
+        }
+    }
+}
+
 function addScenery(group: THREE.Group, models: ModelSet, rows: number, lanes: Map<number, LevelLane>): void {
     const medians: number[] = [];
 
@@ -221,38 +337,6 @@ function addScenery(group: THREE.Group, models: ModelSet, rows: number, lanes: M
     const redRow = medians[0] ?? 0;
     const grayRow = medians[medians.length - 1] ?? rows - 1;
     const towerRow = medians.length >= 2 ? medians[Math.floor((medians.length - 1) / 2)] : null;
-
-    function isBlocked(row: number, side: number): boolean {
-        if (row === redRow && side === -1) {
-            return true;
-        }
-
-        if (row === grayRow && side === 1) {
-            return true;
-        }
-        
-        return towerRow === row && side === 1;
-    }
-
-    medians.forEach((row: number, index: number) => {
-        const side = index % 2 === 0 ? -1 : 1;
-
-        if (!isBlocked(row, side)) {
-            const trees = models.sideTrees.clone(true);
-            
-            trees.position.set(side * SCENERY_OFFSET, 0, -row);
-            group.add(trees);
-        }
-
-        if (!isBlocked(row, -side)) {
-            const bush = models.sideTrees.clone(true);
-            
-            bush.scale.multiplyScalar(0.55);
-            bush.position.set(-side * SCENERY_OFFSET, 0, -row);
-            
-            group.add(bush);
-        }
-    });
 
     const red = models.obstacle1.clone(true);
     
@@ -332,6 +416,8 @@ export function buildWorld(models: ModelSet, level: Level): WorldView {
     }
 
     addScenery(group, models, rows, lanes);
+    addSideScenery(group, models, rows, level.seed ?? level.game_id ?? level.airport?.icao);
+    addEdgeScenery(group, models, rows, level.seed ?? level.game_id ?? level.airport?.icao);
 
     const obstacles: ObstacleView[] = [];
 

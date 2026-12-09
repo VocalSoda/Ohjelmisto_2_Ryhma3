@@ -243,9 +243,9 @@
         /*  Game HUD  */
         #game-hud {
             position: fixed;
-            top: 20px;
-            left: 20px;
-            right: 20px;
+            top: 2px;
+            left: 2px;
+            right: 2px;
             z-index: 5;
             display: flex;
             justify-content: space-between;
@@ -301,26 +301,26 @@
             font-size: 24px;
         }
 
-        /*  Airport name boxes  */
         #airport-name,
         #departure-name {
             position: fixed;
-            left: 50%;
-            transform: translateX(-50%);
+            bottom: 24px;
             z-index: 10;
-            max-width: 80vw;
-            padding: 8px 18px;
+            max-width: min(40vw, 360px);
+            padding: 10px;
             font-size: 15px;
             font-weight: 700;
-            text-align: center;
+            pointer-events: none;
         }
 
         #airport-name {
-            top: 85px;
+            right: 24px;
+            text-align: right;
         }
 
         #departure-name {
-            bottom: 24px;
+            left: 24px;
+            text-align: left;
         }
 
         #airport-name:empty,
