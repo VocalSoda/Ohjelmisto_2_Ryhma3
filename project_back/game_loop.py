@@ -81,7 +81,7 @@ def lane_gen(seed):
     safe_run_choices = [1, 2, 3, 4, 4, 4, 5, 5, 6, 6]
     tile_width = 1 / 0.6
     tree_width = tile_width
-    building_width = 1.2 / 0.6
+    building_width = tile_width
 
     def make_road_lane(row):
         for attempt in range(max_attempts):
@@ -121,8 +121,8 @@ def lane_gen(seed):
                 if kind != "tree":
                     kind = "building1" if building_cycle % 2 == 0 else "building2"
                     building_cycle += 1
-                elif rng.random() < 1 / 3:
-                    # Keep the buildings, but make trees about a third sparser.
+                elif rng.random() < 5 / 9:
+                    # Keep the buildings, but make trees another third sparser.
                     continue
 
                 width = tree_width if kind == "tree" else building_width
@@ -186,6 +186,24 @@ def lane_gen(seed):
                 break
             lanes.append(make_safe_lane(row))
             row += 1
+
+    # Reserve the player's starting column from start to goal.
+    path_cell = 0
+    path_x = path_cell / 0.6
+
+    for lane in lanes:
+        if lane["type"] != "safe":
+            continue
+
+        lane["blockers"] = [
+            blocker
+            for blocker in lane["blockers"]
+            if not (
+                path_x + 0.5 >= blocker["x"]
+                and path_x - 0.5 <= blocker["x"] + blocker["w"]
+            )
+        ]
+        lane["safe_intervals"] = get_safe_intervals({"obstacles": lane["blockers"]})
 
     # Make sure no walkable cell is completely boxed in by trees/buildings.
     safe_by_row = {lane["row"]: lane for lane in lanes if lane["type"] == "safe"}
@@ -256,7 +274,7 @@ def lane_gen(seed):
 
 
 
-GENERATOR_VERSION = "v2"
+GENERATOR_VERSION = "v3"
 
 def seed_for(from_icao, to_icao):
     text = f"{from_icao.upper()}:{to_icao.upper()}:{GENERATOR_VERSION}"
