@@ -13,7 +13,6 @@ export const PLAYER_MAX_X = 5;
 const SCENERY_OFFSET = 7.8;
 const BUILDING_OFFSET = 7.0;
 const PLAYER_HALF_WIDTH = 0.5;
-const ROAD_TILE_WIDTH = 1.77;
 const GRASS_COLOR = 0x79b862;
 const MEDIAN_COLOR = 0x8fbf6f;
 const START_COLOR = 0xd6dfd0;
@@ -80,26 +79,30 @@ function tintMesh(mesh: THREE.Mesh, color: number): void {
     mesh.material = material;
 }
 
-function createLaneFloor(models: ModelSet, lane: LevelLane | undefined, row: number, rows: number): THREE.Object3D {
-    if (row === 0) {
-        return createStrip(START_COLOR);
+const roadTileWidths = new WeakMap<ModelSet, number>();
+
+function getRoadTileWidth(models: ModelSet): number {
+    const cached = roadTileWidths.get(models);
+
+    if (cached !== undefined) {
+        return cached;
     }
 
-    if (row === rows - 1) {
-        return createStrip(GOAL_COLOR);
-    }
+    const size = new THREE.Box3()
+        .setFromObject(models.roadTile)
+        .getSize(new THREE.Vector3());
 
-    if (!lane) {
-        return createStrip(MEDIAN_COLOR);
-    }
+    const width = size.x > 0 ? size.x : FIELD_WIDTH;
 
-    const tile = models.roadTile.clone(true);
-    tile.scale.x *= FIELD_WIDTH / ROAD_TILE_WIDTH;
+    roadTileWidths.set(models, width);
 
-    const baseColor = LANE_COLORS[lane.type] ?? LANE_COLORS.service;
-    const stripeColor = STRIPE_COLORS[lane.type] ?? STRIPE_COLORS.service;
+    return width;
+}
 
-    tile.traverse((child: THREE.Object3D) => {
+function createRoadTileTemplate(source: THREE.Group, baseColor: number, stripeColor: number): THREE.Group {
+    const template = source.clone(true);
+
+    template.traverse((child: THREE.Object3D) => {
         if (!(child instanceof THREE.Mesh)) {
             return;
         }
@@ -114,9 +117,46 @@ function createLaneFloor(models: ModelSet, lane: LevelLane | undefined, row: num
         }
     });
 
-    tile.position.y = 0.005;
+    template.position.y = 0.005;
 
-    return tile;
+    return template;
+}
+
+function createLaneFloor(models: ModelSet, lane: LevelLane | undefined, row: number, rows: number): THREE.Object3D {
+    if (row === 0) {
+        return createStrip(START_COLOR);
+    }
+
+    if (row === rows - 1) {
+        return createStrip(GOAL_COLOR);
+    }
+
+    if (!lane) {
+        return createStrip(MEDIAN_COLOR);
+    }
+
+    const tileWidth = getRoadTileWidth(models);
+    const tileCount = Math.ceil(FIELD_WIDTH / tileWidth);
+    const totalWidth = tileCount * tileWidth;
+    const firstX = -totalWidth / 2 + tileWidth / 2;
+
+    const baseColor = LANE_COLORS[lane.type] ?? LANE_COLORS.service;
+    const stripeColor = STRIPE_COLORS[lane.type] ?? STRIPE_COLORS.service;
+
+    const markedTemplate = createRoadTileTemplate(models.roadTile, baseColor, stripeColor);
+    const emptyTemplate = createRoadTileTemplate(models.roadTileEmpty, baseColor, stripeColor);
+
+    const floor = new THREE.Group();
+
+    for (let index = 0; index < tileCount; index += 1) {
+        const template = index % 2 === 0 ? markedTemplate : emptyTemplate;
+        const tile = template.clone(true);
+
+        tile.position.x = firstX + index * tileWidth;
+        floor.add(tile);
+    }
+
+    return floor;
 }
 
 function createTower(): THREE.Group {
@@ -297,7 +337,7 @@ export function buildWorld(models: ModelSet, level: Level): WorldView {
 
     for (const lane of lanes.values()) {
         for (const obstacle of lane.obstacles) {
-            const mesh = createTraffic(lane.type, obstacle.w * WORLD_SCALE);
+            const mesh = createTraffic(models, lane.type, obstacle.w * WORLD_SCALE);
             
             mesh.position.set((obstacle.x + obstacle.w / 2) * WORLD_SCALE, 0, -lane.row);
             
