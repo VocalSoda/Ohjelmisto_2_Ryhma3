@@ -33744,13 +33744,37 @@ function createTraffic(models, type, length) {
   if (length >= 2.2) return createBus(length, colors);
   return createCar(length, colors);
 }
+function createStaticObstacle(models, kind, width) {
+  const isTree = kind === "tree";
+  const model = isTree ? models.singleTree : kind === "building2" ? models.obstacle2 : models.obstacle1;
+  const baseWidth = isTree ? 1.2 : 3;
+  const mesh = model.clone(true);
+  mesh.scale.multiplyScalar(width / baseWidth);
+  if (isTree) {
+    const shadowRadius = width / 2 / mesh.scale.x;
+    const shadow = new Mesh(
+      new CircleGeometry(shadowRadius, 24),
+      new MeshBasicMaterial({
+        color: 0,
+        transparent: true,
+        opacity: 0.2,
+        depthWrite: false
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02 / mesh.scale.y;
+    mesh.add(shadow);
+  }
+  return mesh;
+}
 async function loadModels() {
   const loader = new GLTFLoader();
-  const [airplane, airship, roadTile, roadTileEmpty, sideTrees, obstacle1, obstacle2] = await Promise.all([
+  const [airplane, airship, roadTile, roadTileEmpty, singleTree, sideTrees, obstacle1, obstacle2] = await Promise.all([
     loader.loadAsync("/models/airplane.glb"),
     loader.loadAsync("/models/arship_obst.glb"),
     loader.loadAsync("/models/road_tile.glb"),
     loader.loadAsync("/models/road_tile_empty.glb"),
+    loader.loadAsync("/models/sngle_tree.glb"),
     loader.loadAsync("/models/side_trees.glb"),
     loader.loadAsync("/models/obstacle_1.glb"),
     loader.loadAsync("/models/obstacle_2.glb")
@@ -33759,8 +33783,8 @@ async function loadModels() {
     airplane: prepareModel(airplane.scene, {
       rotationX: 0,
       rotationY: -Math.PI / 2,
-      width: 1.3,
-      depth: 1.3
+      width: 1,
+      depth: 1
     }),
     airship: prepareModel(airship.scene, {
       rotationX: 0,
@@ -33770,6 +33794,12 @@ async function loadModels() {
     }),
     roadTile: prepareRoadTile(roadTile.scene),
     roadTileEmpty: prepareRoadTile(roadTileEmpty.scene),
+    singleTree: prepareModel(singleTree.scene, {
+      rotationX: 0,
+      rotationY: 0,
+      width: 1.2,
+      depth: 1.2
+    }),
     sideTrees: prepareModel(sideTrees.scene, {
       rotationX: 0,
       rotationY: Math.PI / 2,
@@ -33779,14 +33809,14 @@ async function loadModels() {
     obstacle1: prepareModel(obstacle1.scene, {
       rotationX: 0,
       rotationY: 0,
-      width: 3,
-      depth: 3
+      width: 2,
+      depth: 2
     }),
     obstacle2: prepareModel(obstacle2.scene, {
       rotationX: 0,
       rotationY: 0,
-      width: 3,
-      depth: 3
+      width: 2,
+      depth: 2
     })
   };
 }
@@ -33797,7 +33827,6 @@ var FIELD_WIDTH = 24;
 var PLAYER_MIN_X = -5;
 var PLAYER_MAX_X = 5;
 var SCENERY_OFFSET = 7.8;
-var BUILDING_OFFSET = 7;
 var PLAYER_HALF_WIDTH = 0.5;
 var GRASS_COLOR = 7977058;
 var MEDIAN_COLOR = 9420655;
@@ -33871,7 +33900,7 @@ function createLaneFloor(models, lane, row, rows) {
   if (row === rows - 1) {
     return createStrip(GOAL_COLOR);
   }
-  if (!lane) {
+  if (!lane || lane.type === "safe") {
     return createStrip(MEDIAN_COLOR);
   }
   const tileWidth = getRoadTileWidth(models);
@@ -33890,21 +33919,6 @@ function createLaneFloor(models, lane, row, rows) {
     floor.add(tile);
   }
   return floor;
-}
-function createTower() {
-  const group = new Group();
-  const baseMaterial = new MeshLambertMaterial({ color: 14212578 });
-  const glassMaterial = new MeshLambertMaterial({ color: 3095109 });
-  const column = new Mesh(new CylinderGeometry(0.35, 0.5, 2.2, 8), baseMaterial);
-  column.position.y = 1.1;
-  group.add(column);
-  const cabin = new Mesh(new CylinderGeometry(0.65, 0.5, 0.55, 8), glassMaterial);
-  cabin.position.y = 2.45;
-  group.add(cabin);
-  const roof = new Mesh(new CylinderGeometry(0.72, 0.72, 0.12, 8), baseMaterial);
-  roof.position.y = 2.78;
-  group.add(roof);
-  return group;
 }
 function createWindsock() {
   const group = new Group();
@@ -33944,7 +33958,7 @@ function addSideScenery(group, models, rows, seed) {
   const buildingRows = /* @__PURE__ */ new Set();
   for (let row = 0; row < rows; row += 2) {
     const hasNeighbour = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) < 4);
-    if (!hasNeighbour && random() < 0.14) {
+    if (!hasNeighbour && random() < 0.08) {
       buildingRows.add(row);
     }
   }
@@ -33974,25 +33988,27 @@ function addSideScenery(group, models, rows, seed) {
 function addEdgeScenery(group, models, rows, seed) {
   const random = createRandom(`${String(seed ?? "runway-hop")}:edges`);
   const bands = [
-    { start: 4.5, step: 3, direction: 1 },
+    { start: 3.5, step: 2.5, direction: 1 },
     { start: -(rows - 1) - 2.5, step: 4, direction: -1 }
   ];
+  let buildingIndex = 0;
   for (const band of bands) {
-    for (let depth = 0; depth < 2; depth += 1) {
+    for (let depth = 0; depth < 3; depth += 1) {
       const z = band.start + band.direction * depth * band.step + (random() - 0.5) * 1.5;
-      for (let x = -14; x <= 16; x += 5) {
-        const px = x + (random() - 0.5) * 3;
+      for (let x = -14; x <= 16; x += 4) {
+        const px = x + (random() - 0.5) * 2.5;
         const roll = random();
-        if (roll < 0.22) {
-          const building = (random() < 0.5 ? models.obstacle1 : models.obstacle2).clone(true);
-          const scale = 0.6 + random() * 0.3;
+        if (roll < 0.2) {
+          const building = (buildingIndex % 2 === 0 ? models.obstacle1 : models.obstacle2).clone(true);
+          const scale = 0.5 + random() * 0.2;
+          buildingIndex += 1;
           building.scale.multiplyScalar(scale);
           building.position.set(px, 0, z + (random() - 0.5) * 1.5);
           building.rotation.y = (random() - 0.5) * 0.5;
           group.add(building);
-        } else if (roll < 0.82) {
-          const tree = models.sideTrees.clone(true);
-          const scale = 0.6 + random() * 0.4;
+        } else if (roll < 0.75) {
+          const tree = models.singleTree.clone(true);
+          const scale = 0.8 + random() * 0.4;
           tree.scale.multiplyScalar(scale);
           tree.position.set(px, 0, z + (random() - 0.5) * 1.5);
           tree.rotation.y = (random() - 0.5) * 0.5;
@@ -34002,24 +34018,7 @@ function addEdgeScenery(group, models, rows, seed) {
     }
   }
 }
-function addScenery(group, models, rows, lanes) {
-  const medians = [];
-  for (let row = 1; row < rows - 1; row += 1) {
-    if (!lanes.has(row)) {
-      medians.push(row);
-    }
-  }
-  const redRow = medians[0] ?? 0;
-  const grayRow = medians[medians.length - 1] ?? rows - 1;
-  const towerRow = medians.length >= 2 ? medians[Math.floor((medians.length - 1) / 2)] : null;
-  const red = models.obstacle1.clone(true);
-  red.scale.multiplyScalar(0.65);
-  red.position.set(-BUILDING_OFFSET, 0, -redRow);
-  group.add(red);
-  const gray = models.obstacle2.clone(true);
-  gray.scale.multiplyScalar(0.65);
-  gray.position.set(BUILDING_OFFSET, 0, -grayRow);
-  group.add(gray);
+function addScenery(group, models, rows) {
   const parkedLeft = models.airplane.clone(true);
   parkedLeft.scale.multiplyScalar(0.75);
   parkedLeft.rotation.y = Math.PI / 2;
@@ -34030,11 +34029,6 @@ function addScenery(group, models, rows, lanes) {
   parkedRight.rotation.y = -Math.PI / 2;
   parkedRight.position.set(-SCENERY_OFFSET, 0, -(rows - 1));
   group.add(parkedRight);
-  if (towerRow !== null) {
-    const tower = createTower();
-    tower.position.set(BUILDING_OFFSET, 0, -towerRow);
-    group.add(tower);
-  }
   const startSock = createWindsock();
   startSock.position.set(-SCENERY_OFFSET, 0, 0);
   group.add(startSock);
@@ -34063,11 +34057,26 @@ function buildWorld(models, level) {
     floor.position.z = -row;
     group.add(floor);
   }
-  addScenery(group, models, rows, lanes);
+  addScenery(group, models, rows);
   addSideScenery(group, models, rows, level.seed ?? level.game_id ?? level.airport?.icao);
   addEdgeScenery(group, models, rows, level.seed ?? level.game_id ?? level.airport?.icao);
   const obstacles = [];
+  const blockers = [];
   for (const lane of lanes.values()) {
+    if (lane.type === "safe") {
+      for (const blocker of lane.blockers ?? []) {
+        const mesh = createStaticObstacle(models, blocker.kind, blocker.w * WORLD_SCALE);
+        mesh.position.set((blocker.x + blocker.w / 2) * WORLD_SCALE, 0, -lane.row);
+        group.add(mesh);
+        blockers.push({
+          row: lane.row,
+          x: blocker.x,
+          width: blocker.w,
+          mesh
+        });
+      }
+      continue;
+    }
     for (const obstacle of lane.obstacles) {
       const mesh = createTraffic(models, lane.type, obstacle.w * WORLD_SCALE);
       mesh.position.set((obstacle.x + obstacle.w / 2) * WORLD_SCALE, 0, -lane.row);
@@ -34088,7 +34097,8 @@ function buildWorld(models, level) {
   return {
     group,
     rows,
-    obstacles
+    obstacles,
+    blockers
   };
 }
 function moveObstacles(world, delta, wrapHalfWidth) {
@@ -34116,6 +34126,17 @@ function collides(world, row, x) {
   }
   return false;
 }
+function blockedByStatic(world, row, x) {
+  for (const blocker of world.blockers) {
+    if (blocker.row !== row) {
+      continue;
+    }
+    if (x + PLAYER_HALF_WIDTH >= blocker.x && x - PLAYER_HALF_WIDTH <= blocker.x + blocker.width) {
+      return true;
+    }
+  }
+  return false;
+}
 function toServerX(x) {
   return x / WORLD_SCALE;
 }
@@ -34136,6 +34157,7 @@ var SKY_COLOR = 13624564;
 var FLOOR_COLOR = 7977058;
 var HOP_DURATION = 0.15;
 var HOP_HEIGHT = 0.55;
+var TILE_SIZE = 1;
 function createGame2(container2) {
   const scene = new Scene();
   scene.background = new Color(SKY_COLOR);
@@ -34244,13 +34266,16 @@ function createGame2(container2) {
     if (!world) return;
     let nextX = playerX;
     let nextRow = state.row;
-    if (direction === "left") nextX -= 1;
-    if (direction === "right") nextX += 1;
-    if (direction === "up") nextRow += 1;
-    if (direction === "down") nextRow -= 1;
+    if (direction === "left") nextX -= TILE_SIZE;
+    if (direction === "right") nextX += TILE_SIZE;
+    if (direction === "up") nextRow += TILE_SIZE;
+    if (direction === "down") nextRow -= TILE_SIZE;
     nextX = Math.max(PLAYER_MIN_X, Math.min(PLAYER_MAX_X, nextX));
     nextRow = Math.max(0, Math.min(world.rows - 1, nextRow));
     if (nextX === playerX && nextRow === state.row) {
+      return;
+    }
+    if (blockedByStatic(world, nextRow, toServerX(nextX))) {
       return;
     }
     hopFrom.copy(playerPosition);

@@ -76,13 +76,14 @@ def lane_gen(seed):
 
     rng = random.Random(seed)
 
-    lane_limit = 24
-    lanes = []
-    row = 1
-
+    row_limit = 48
     max_attempts = 100
+    safe_run_choices = [1, 2, 3, 4, 4, 4, 5, 5, 6, 6]
+    tile_width = 1 / 0.6
+    tree_width = tile_width
+    building_width = 1.2 / 0.6
 
-    for i in range(1, lane_limit + 1):
+    def make_road_lane(row):
         for attempt in range(max_attempts):
             lane_id = rng.choice(list(options.keys()))
 
@@ -97,18 +98,159 @@ def lane_gen(seed):
 
             if safe_intervals:
                 lane["safe_intervals"] = safe_intervals
-                lanes.append(lane)
-                break
+                return lane
 
-        else:
-            raise RuntimeError(
-                f"Could not generate a passable lane for row {row}"
-            )
+        raise RuntimeError(
+            f"Could not generate a passable lane for row {row}"
+        )
 
+    building_cycle = 0
+
+    def make_safe_lane(row):
+        nonlocal building_cycle
+
+        for attempt in range(max_attempts):
+            blockers = []
+
+            for _ in range(rng.randint(2, 4)):
+                kind = rng.choices(
+                    ["tree", "building1", "building2"],
+                    weights=[8, 1, 1],
+                )[0]
+
+                if kind != "tree":
+                    kind = "building1" if building_cycle % 2 == 0 else "building2"
+                    building_cycle += 1
+                elif rng.random() < 1 / 3:
+                    # Keep the buildings, but make trees about a third sparser.
+                    continue
+
+                width = tree_width if kind == "tree" else building_width
+
+                for _ in range(20):
+                    x = rng.uniform(-10, 10 - width)
+
+                    if all(
+                        x + width + 0.6 <= blocker["x"]
+                        or x >= blocker["x"] + blocker["w"] + 0.6
+                        for blocker in blockers
+                    ):
+                        blockers.append({
+                            "x": round(x, 2),
+                            "w": width,
+                            "kind": kind,
+                        })
+                        break
+
+            safe_intervals = get_safe_intervals({"obstacles": blockers})
+
+            if safe_intervals:
+                return {
+                    "row": row,
+                    "type": "safe",
+                    "dir": 0,
+                    "speed": 0,
+                    "obstacles": [],
+                    "blockers": blockers,
+                    "safe_intervals": safe_intervals,
+                }
+
+        return {
+            "row": row,
+            "type": "safe",
+            "dir": 0,
+            "speed": 0,
+            "obstacles": [],
+            "blockers": [],
+            "safe_intervals": get_safe_intervals({"obstacles": []}),
+        }
+
+    lanes = []
+    row = 1
+
+    for _ in range(rng.choice([1, 2, 3])):
+        if row >= row_limit - 1:
+            break
+        lanes.append(make_safe_lane(row))
         row += 1
 
-        if i % 6 == 0 and i < lane_limit:
+    while row < row_limit - 1:
+        lanes.append(make_road_lane(row))
+        row += 1
+
+        if row >= row_limit - 1:
+            break
+
+        for _ in range(rng.choice(safe_run_choices)):
+            if row >= row_limit - 1:
+                break
+            lanes.append(make_safe_lane(row))
             row += 1
+
+    # Make sure no walkable cell is completely boxed in by trees/buildings.
+    safe_by_row = {lane["row"]: lane for lane in lanes if lane["type"] == "safe"}
+    player_xs = [x / 0.6 for x in range(-5, 6)]
+    player_half = 0.5
+
+    def cell_blocked(row_index, cell_x):
+        lane = safe_by_row.get(row_index)
+
+        if not lane:
+            return False
+
+        return any(
+            cell_x + player_half >= blocker["x"]
+            and cell_x - player_half <= blocker["x"] + blocker["w"]
+            for blocker in lane["blockers"]
+        )
+
+    def remove_blocker(row_index, cell_x):
+        lane = safe_by_row.get(row_index)
+
+        if not lane:
+            return False
+
+        for index, blocker in enumerate(lane["blockers"]):
+            if (
+                cell_x + player_half >= blocker["x"]
+                and cell_x - player_half <= blocker["x"] + blocker["w"]
+            ):
+                lane["blockers"].pop(index)
+                lane["safe_intervals"] = get_safe_intervals({"obstacles": lane["blockers"]})
+                return True
+
+        return False
+
+    for _ in range(200):
+        changed = False
+
+        for row_index in range(row_limit):
+            for x_index, cell_x in enumerate(player_xs):
+                if cell_blocked(row_index, cell_x):
+                    continue
+
+                neighbours = []
+
+                if row_index > 0:
+                    neighbours.append((row_index - 1, x_index))
+                if row_index < row_limit - 1:
+                    neighbours.append((row_index + 1, x_index))
+                if x_index > 0:
+                    neighbours.append((row_index, x_index - 1))
+                if x_index < len(player_xs) - 1:
+                    neighbours.append((row_index, x_index + 1))
+
+                if all(
+                    cell_blocked(neighbour_row, player_xs[neighbour_x])
+                    for neighbour_row, neighbour_x in neighbours
+                ):
+                    for neighbour_row, neighbour_x in neighbours:
+                        if remove_blocker(neighbour_row, player_xs[neighbour_x]):
+                            changed = True
+                            break
+
+        if not changed:
+            break
 
     return lanes
 

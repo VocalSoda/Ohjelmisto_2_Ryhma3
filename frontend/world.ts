@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createTraffic } from "./models";
+import { createStaticObstacle, createTraffic } from "./models";
 
 import type { ModelSet } from "./models";
 import type { Level, LevelLane } from "./types";
@@ -9,9 +9,7 @@ export const FIELD_WIDTH = 24;
 export const PLAYER_MIN_X = -5;
 export const PLAYER_MAX_X = 5;
 
-// note, we could probably adjust these, these are kinda meh -tomi
 const SCENERY_OFFSET = 7.8;
-const BUILDING_OFFSET = 7.0;
 const PLAYER_HALF_WIDTH = 0.5;
 const GRASS_COLOR = 0x79b862;
 const MEDIAN_COLOR = 0x8fbf6f;
@@ -39,10 +37,18 @@ export interface ObstacleView {
     mesh: THREE.Group;
 }
 
+export interface BlockerView {
+    row: number;
+    x: number;
+    width: number;
+    mesh: THREE.Group;
+}
+
 export interface WorldView {
     group: THREE.Group;
     rows: number;
     obstacles: ObstacleView[];
+    blockers: BlockerView[];
 }
 
 function resolveRows(level: Level): number {
@@ -131,7 +137,7 @@ function createLaneFloor(models: ModelSet, lane: LevelLane | undefined, row: num
         return createStrip(GOAL_COLOR);
     }
 
-    if (!lane) {
+    if (!lane || lane.type === "safe") {
         return createStrip(MEDIAN_COLOR);
     }
 
@@ -157,31 +163,6 @@ function createLaneFloor(models: ModelSet, lane: LevelLane | undefined, row: num
     }
 
     return floor;
-}
-
-function createTower(): THREE.Group {
-    const group = new THREE.Group();
-
-    const baseMaterial = new THREE.MeshLambertMaterial({ color: 0xd8dde2 });
-    const glassMaterial = new THREE.MeshLambertMaterial({ color: 0x2f3a45 });
-
-    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 2.2, 8), baseMaterial);
-    
-    column.position.y = 1.1;
-    
-    group.add(column);
-
-    const cabin = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.5, 0.55, 8), glassMaterial);
-    
-    cabin.position.y = 2.45;
-    group.add(cabin);
-
-    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.12, 8), baseMaterial);
-    
-    roof.position.y = 2.78;
-    group.add(roof);
-
-    return group;
 }
 
 function createWindsock(): THREE.Group {
@@ -244,7 +225,7 @@ function addSideScenery(
     for (let row = 0; row < rows; row += 2) {
         const hasNeighbour = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) < 4);
 
-        if (!hasNeighbour && random() < 0.14) {
+        if (!hasNeighbour && random() < 0.08) {
             buildingRows.add(row);
         }
     }
@@ -289,30 +270,32 @@ function addEdgeScenery(
 ): void {
     const random = createRandom(`${String(seed ?? "runway-hop")}:edges`);
     const bands = [
-        { start: 4.5, step: 3, direction: 1 },
+        { start: 3.5, step: 2.5, direction: 1 },
         { start: -(rows - 1) - 2.5, step: 4, direction: -1 },
     ];
+    let buildingIndex = 0;
 
     for (const band of bands) {
-        for (let depth = 0; depth < 2; depth += 1) {
+        for (let depth = 0; depth < 3; depth += 1) {
             const z = band.start + band.direction * depth * band.step + (random() - 0.5) * 1.5;
 
-            for (let x = -14; x <= 16; x += 5) {
-                const px = x + (random() - 0.5) * 3;
+            for (let x = -14; x <= 16; x += 4) {
+                const px = x + (random() - 0.5) * 2.5;
                 const roll = random();
 
-                if (roll < 0.22) {
-                    const building = (random() < 0.5 ? models.obstacle1 : models.obstacle2).clone(true);
-                    const scale = 0.6 + random() * 0.3;
+                if (roll < 0.2) {
+                    const building = (buildingIndex % 2 === 0 ? models.obstacle1 : models.obstacle2).clone(true);
+                    const scale = 0.5 + random() * 0.2;
 
+                    buildingIndex += 1;
                     building.scale.multiplyScalar(scale);
                     building.position.set(px, 0, z + (random() - 0.5) * 1.5);
                     building.rotation.y = (random() - 0.5) * 0.5;
 
                     group.add(building);
-                } else if (roll < 0.82) {
-                    const tree = models.sideTrees.clone(true);
-                    const scale = 0.6 + random() * 0.4;
+                } else if (roll < 0.75) {
+                    const tree = models.singleTree.clone(true);
+                    const scale = 0.8 + random() * 0.4;
 
                     tree.scale.multiplyScalar(scale);
                     tree.position.set(px, 0, z + (random() - 0.5) * 1.5);
@@ -325,33 +308,7 @@ function addEdgeScenery(
     }
 }
 
-function addScenery(group: THREE.Group, models: ModelSet, rows: number, lanes: Map<number, LevelLane>): void {
-    const medians: number[] = [];
-
-    for (let row = 1; row < rows - 1; row += 1) {
-        if (!lanes.has(row)) {
-            medians.push(row);
-        }
-    }
-
-    const redRow = medians[0] ?? 0;
-    const grayRow = medians[medians.length - 1] ?? rows - 1;
-    const towerRow = medians.length >= 2 ? medians[Math.floor((medians.length - 1) / 2)] : null;
-
-    const red = models.obstacle1.clone(true);
-    
-    red.scale.multiplyScalar(0.65);
-    red.position.set(-BUILDING_OFFSET, 0, -redRow);
-    
-    group.add(red);
-
-    const gray = models.obstacle2.clone(true);
-    
-    gray.scale.multiplyScalar(0.65);
-    gray.position.set(BUILDING_OFFSET, 0, -grayRow);
-    
-    group.add(gray);
-
+function addScenery(group: THREE.Group, models: ModelSet, rows: number): void {
     const parkedLeft = models.airplane.clone(true);
     
     parkedLeft.scale.multiplyScalar(0.75);
@@ -367,14 +324,6 @@ function addScenery(group: THREE.Group, models: ModelSet, rows: number, lanes: M
     parkedRight.position.set(-SCENERY_OFFSET, 0, -(rows - 1));
     
     group.add(parkedRight);
-
-    if (towerRow !== null) {
-        const tower = createTower();
-
-        tower.position.set(BUILDING_OFFSET, 0, -towerRow);
-
-        group.add(tower);
-    }
 
     const startSock = createWindsock();
 
@@ -415,13 +364,32 @@ export function buildWorld(models: ModelSet, level: Level): WorldView {
         group.add(floor);
     }
 
-    addScenery(group, models, rows, lanes);
+    addScenery(group, models, rows);
     addSideScenery(group, models, rows, level.seed ?? level.game_id ?? level.airport?.icao);
     addEdgeScenery(group, models, rows, level.seed ?? level.game_id ?? level.airport?.icao);
 
     const obstacles: ObstacleView[] = [];
+    const blockers: BlockerView[] = [];
 
     for (const lane of lanes.values()) {
+        if (lane.type === "safe") {
+            for (const blocker of lane.blockers ?? []) {
+                const mesh = createStaticObstacle(models, blocker.kind, blocker.w * WORLD_SCALE);
+
+                mesh.position.set((blocker.x + blocker.w / 2) * WORLD_SCALE, 0, -lane.row);
+                group.add(mesh);
+
+                blockers.push({
+                    row: lane.row,
+                    x: blocker.x,
+                    width: blocker.w,
+                    mesh,
+                });
+            }
+
+            continue;
+        }
+
         for (const obstacle of lane.obstacles) {
             const mesh = createTraffic(models, lane.type, obstacle.w * WORLD_SCALE);
             
@@ -447,7 +415,8 @@ export function buildWorld(models: ModelSet, level: Level): WorldView {
     return { 
         group, 
         rows, 
-        obstacles 
+        obstacles,
+        blockers,
     };
 }
 
@@ -477,6 +446,20 @@ export function collides(world: WorldView, row: number, x: number): boolean {
         }
 
         if (x + PLAYER_HALF_WIDTH >= obstacle.x && x - PLAYER_HALF_WIDTH <= obstacle.x + obstacle.width) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+export function blockedByStatic(world: WorldView, row: number, x: number): boolean {
+    for (const blocker of world.blockers) {
+        if (blocker.row !== row) {
+            continue;
+        }
+
+        if (x + PLAYER_HALF_WIDTH >= blocker.x && x - PLAYER_HALF_WIDTH <= blocker.x + blocker.width) {
             return true;
         }
     }

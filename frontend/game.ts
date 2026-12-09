@@ -2,12 +2,11 @@ import * as THREE from "three";
 import { loadModels } from "./models";
 import type { ModelSet } from "./models";
 import type { Direction, FinishInfo, FinishReason, Game, GameState, GameStatus, Level } from "./types";
-import { buildWorld, collides, FIELD_WIDTH, moveObstacles, PLAYER_MAX_X, PLAYER_MIN_X, toServerX } from "./world";
+import { blockedByStatic, buildWorld, collides, FIELD_WIDTH, moveObstacles, PLAYER_MAX_X, PLAYER_MIN_X, toServerX } from "./world";
 import type { WorldView } from "./world";
 
 const VIEW_WIDTH = 21;
 const MIN_VIEW_HEIGHT = 9;
-// Isometric view shifted right so the side scenery is visible.
 const CAMERA_OFFSET_X = -7;
 const CAMERA_HEIGHT = 13;
 const CAMERA_DISTANCE = 13;
@@ -21,6 +20,7 @@ const SKY_COLOR = 0xcfe4f4;
 const FLOOR_COLOR = 0x79b862;
 const HOP_DURATION = 0.15;
 const HOP_HEIGHT = 0.55;
+const TILE_SIZE = 1;
 
 export function createGame(container: HTMLElement): Game {
     const scene = new THREE.Scene();
@@ -171,10 +171,10 @@ export function createGame(container: HTMLElement): Game {
         let nextX = playerX;
         let nextRow = state.row;
 
-        if (direction === "left") nextX -= 1;
-        if (direction === "right") nextX += 1;
-        if (direction === "up") nextRow += 1;
-        if (direction === "down") nextRow -= 1;
+        if (direction === "left") nextX -= TILE_SIZE;
+        if (direction === "right") nextX += TILE_SIZE;
+        if (direction === "up") nextRow += TILE_SIZE;
+        if (direction === "down") nextRow -= TILE_SIZE;
 
         nextX = Math.max(PLAYER_MIN_X, Math.min(PLAYER_MAX_X, nextX));
         nextRow = Math.max(0, Math.min(world.rows - 1, nextRow));
@@ -183,6 +183,10 @@ export function createGame(container: HTMLElement): Game {
             nextX === playerX && 
             nextRow === state.row
         ) {
+            return;
+        }
+
+        if (blockedByStatic(world, nextRow, toServerX(nextX))) {
             return;
         }
 
@@ -296,7 +300,6 @@ export function createGame(container: HTMLElement): Game {
         const viewHeight = Math.max(VIEW_WIDTH / aspect, MIN_VIEW_HEIGHT);
         const viewWidth = viewHeight * aspect;
         
-        // Wrap inside the side tree line so vehicles disappear behind the scenery.
         wrapHalfWidth = FIELD_WIDTH / 2 + 2;
         
         lookAhead = Math.max(LOOK_AHEAD, viewHeight / 2 - 2);
