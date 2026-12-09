@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { createTraffic } from "./models";
+import { createStaticObstacle, createTraffic } from "./models";
 
 import type { ModelSet } from "./models";
 import type { Level, LevelLane } from "./types";
@@ -11,7 +11,6 @@ export const PLAYER_MIN_X = -5;
 export const PLAYER_MAX_X = 5;
 export const TRAFFIC_WRAP_HALF_WIDTH = RENDER_WIDTH / 2 + 3;
 
-// note, we could probably adjust these, these are kinda meh -tomi
 const SCENERY_OFFSET = 7.8;
 const BUILDING_OFFSET = 7.0;
 const PLAYER_HALF_WIDTH = 0.5;
@@ -62,11 +61,19 @@ interface TrafficBucket {
     obstacles: PendingObstacle[];
 }
 
+export interface BlockerView {
+    row: number;
+    x: number;
+    width: number;
+    mesh: THREE.Group;
+}
+
 export interface WorldView {
     group: THREE.Group;
     rows: number;
     obstacles: ObstacleView[];
     rowGroups: Map<number, THREE.Group>;
+    blockers: BlockerView[];
 }
 
 function setShadowFlags(object: THREE.Object3D, cast: boolean, receive: boolean): void {
@@ -211,7 +218,7 @@ function createLaneFloor(models: ModelSet, lane: LevelLane | undefined, row: num
         return createStrip(GOAL_COLOR);
     }
 
-    if (!lane) {
+    if (!lane || lane.type === "safe") {
         return createStrip(MEDIAN_COLOR);
     }
 
@@ -477,7 +484,11 @@ function mergeModelByMaterial(source: THREE.Object3D): THREE.Group | null {
     let supported = true;
 
     source.traverse((child: THREE.Object3D) => {
-        if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) {
+        if (!(child instanceof THREE.Mesh)) {
+            return;
+        }
+
+        if (Array.isArray(child.material)) {
             supported = false;
 
             return;
@@ -529,6 +540,132 @@ function createTree(models: ModelSet): THREE.Group {
     const template = mergedTreeTemplates.get(models);
 
     return (template ?? models.sideTrees).clone(true);
+}
+
+function createRandom(seed: string | number | undefined): () => number {
+    const text = String(seed ?? "runway-hop");
+    let hash = 2166136261;
+
+    for (let index = 0; index < text.length; index += 1) {
+        hash ^= text.charCodeAt(index);
+        hash = Math.imul(hash, 16777619);
+    }
+
+    let state = hash >>> 0;
+
+    return () => {
+        state = (state + 0x6d2b79f5) | 0;
+
+        let value = Math.imul(state ^ (state >>> 15), 1 | state);
+
+        value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+const SIDE_SCENERY_X = 12;
+
+function addSideScenery(
+    models: ModelSet,
+    rows: number,
+    seed: string | number | undefined,
+    getRowGroup: (row: number) => THREE.Group,
+): void {
+    const random = createRandom(seed);
+    const sideX = SIDE_SCENERY_X;
+    const buildingRows = new Set<number>();
+
+    for (let row = 0; row < rows; row += 2) {
+        const hasNeighbour = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) < 4);
+
+        if (!hasNeighbour && random() < 0.08) {
+            buildingRows.add(row);
+        }
+    }
+
+    for (let row = 0; row < rows; row += 2) {
+        const jitter = (random() - 0.5) * 0.6;
+
+        if (buildingRows.has(row)) {
+            const building = (random() < 0.5 ? models.obstacle1 : models.obstacle2).clone(true);
+            const scale = 0.5 + random() * 0.15;
+
+            building.scale.multiplyScalar(scale);
+            building.position.set(sideX + 1.4 + random() * 1.0, 0, jitter);
+            building.rotation.y = (random() - 0.5) * 0.35;
+
+            setShadowFlags(building, true, true);
+            getRowGroup(row).add(building);
+            continue;
+        }
+
+        const nearBuilding = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) <= 2);
+
+        if (nearBuilding) {
+            continue;
+        }
+
+        const tree = createTree(models);
+        const scale = 0.45 + random() * 0.2;
+
+        tree.scale.multiplyScalar(scale);
+        tree.position.set(sideX + 1.4 + random() * 1.4, 0, jitter);
+        tree.rotation.y = (random() - 0.5) * 0.35;
+
+        setShadowFlags(tree, true, true);
+        getRowGroup(row).add(tree);
+    }
+}
+
+function addEdgeScenery(
+    models: ModelSet,
+    rows: number,
+    seed: string | number | undefined,
+    getRowGroup: (row: number) => THREE.Group,
+): void {
+    const random = createRandom(`${String(seed ?? "runway-hop")}:edges`);
+    const bands = [
+        { start: 3.5, step: 2.5, direction: 1 },
+        { start: -(rows - 1) - 2.5, step: 4, direction: -1 },
+    ];
+    let buildingIndex = 0;
+
+    for (const band of bands) {
+        for (let depth = 0; depth < 3; depth += 1) {
+            const z = band.start + band.direction * depth * band.step;
+            const row = Math.round(-z);
+
+            for (let x = -14; x <= 16; x += 4) {
+                const px = x + (random() - 0.5) * 2.5;
+                const jitter = (random() - 0.5) * 1.5;
+                const roll = random();
+
+                if (roll < 0.2) {
+                    const building = (buildingIndex % 2 === 0 ? models.obstacle1 : models.obstacle2).clone(true);
+                    const scale = 0.5 + random() * 0.2;
+
+                    buildingIndex += 1;
+                    building.scale.multiplyScalar(scale);
+                    building.position.set(px, 0, z + jitter + row);
+                    building.rotation.y = (random() - 0.5) * 0.5;
+
+                    setShadowFlags(building, true, true);
+                    getRowGroup(row).add(building);
+                } else if (roll < 0.75) {
+                    const tree = createTree(models);
+                    const scale = 0.8 + random() * 0.4;
+
+                    tree.scale.multiplyScalar(scale);
+                    tree.position.set(px, 0, z + jitter + row);
+                    tree.rotation.y = (random() - 0.5) * 0.5;
+
+                    setShadowFlags(tree, true, true);
+                    getRowGroup(row).add(tree);
+                }
+            }
+        }
+    }
 }
 
 function addScenery(
@@ -720,10 +857,71 @@ export function buildWorld(models: ModelSet, level: Level): WorldView {
         addBackdropRow(row);
     }
 
-    addScenery(models, rows, lanes, getRowGroup);
+    const sceneryGroup = new THREE.Group();
+    const sceneryRows = new Map<number, THREE.Group>();
+
+    function getSceneryRowGroup(row: number): THREE.Group {
+        let rowGroup = sceneryRows.get(row);
+
+        if (!rowGroup) {
+            rowGroup = new THREE.Group();
+            rowGroup.position.z = -row;
+            sceneryGroup.add(rowGroup);
+            sceneryRows.set(row, rowGroup);
+        }
+
+        return rowGroup;
+    }
+
+    addScenery(models, rows, lanes, getSceneryRowGroup);
+
+    const scenerySeed = level.seed ?? level.game_id ?? level.airport?.icao;
+
+    addSideScenery(models, rows, scenerySeed, getSceneryRowGroup);
+    addEdgeScenery(models, rows, scenerySeed, getSceneryRowGroup);
+
+    const blockers: BlockerView[] = [];
 
     for (const lane of lanes.values()) {
+        if (lane.type === "safe") {
+            for (const blocker of lane.blockers ?? []) {
+                const mesh = createStaticObstacle(models, blocker.kind, blocker.w * WORLD_SCALE);
+
+                mesh.position.set((blocker.x + blocker.w / 2) * WORLD_SCALE, 0, 0);
+
+                getSceneryRowGroup(lane.row).add(mesh);
+
+                blockers.push({
+                    row: lane.row,
+                    x: blocker.x,
+                    width: blocker.w,
+                    mesh,
+                });
+            }
+
+            continue;
+        }
+
         queueLaneObstacles(lane, trafficBuckets, true);
+    }
+
+    const mergedScenery = mergeModelByMaterial(sceneryGroup);
+
+    if (mergedScenery) {
+        mergedScenery.traverse((child: THREE.Object3D) => {
+            if (!(child instanceof THREE.Mesh)) {
+                return;
+            }
+
+            const basic = child.material instanceof THREE.MeshBasicMaterial;
+
+            child.castShadow = !basic;
+            child.receiveShadow = !basic;
+        });
+
+        group.add(mergedScenery);
+    } else {
+        group.add(sceneryGroup);
     }
 
     const trafficGroup = new THREE.Group();
@@ -736,6 +934,7 @@ export function buildWorld(models: ModelSet, level: Level): WorldView {
         group,
         rows,
         obstacles,
+        blockers,
         rowGroups,
     };
 }
@@ -775,6 +974,20 @@ export function collides(world: WorldView, row: number, x: number): boolean {
         }
 
         if (x + PLAYER_HALF_WIDTH >= obstacle.x && x - PLAYER_HALF_WIDTH <= obstacle.x + obstacle.width) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+export function blockedByStatic(world: WorldView, row: number, x: number): boolean {
+    for (const blocker of world.blockers) {
+        if (blocker.row !== row) {
+            continue;
+        }
+
+        if (x + PLAYER_HALF_WIDTH >= blocker.x && x - PLAYER_HALF_WIDTH <= blocker.x + blocker.width) {
             return true;
         }
     }

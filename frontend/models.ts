@@ -6,6 +6,7 @@ export interface ModelSet {
     airship: THREE.Group;
     roadTile: THREE.Group;
     roadTileEmpty: THREE.Group;
+    singleTree: THREE.Group;
     sideTrees: THREE.Group;
     obstacle1: THREE.Group;
     obstacle2: THREE.Group;
@@ -165,14 +166,53 @@ export function createTraffic(models: ModelSet, type: string, length: number): T
     return createCar(length, colors);
 }
 
+export function createStaticObstacle(models: ModelSet, kind: string, width: number): THREE.Group {
+    const isTree = kind === "tree";
+    const model = isTree
+        ? models.singleTree
+        : kind === "building2"
+            ? models.obstacle2
+            : models.obstacle1;
+    const mesh = model.clone(true);
+
+    mesh.updateMatrixWorld(true);
+
+    const bounds = new THREE.Box3().setFromObject(mesh);
+    const size = bounds.getSize(new THREE.Vector3());
+    const scale = width / Math.max(size.x, 1e-4);
+
+    mesh.scale.multiplyScalar(scale);
+
+    if (isTree) {
+        // Soft circular blob shadow, matching the player plane.
+        const shadowRadius = (width / 2) / mesh.scale.x;
+        const shadow = new THREE.Mesh(
+            new THREE.CircleGeometry(shadowRadius, 24),
+            new THREE.MeshBasicMaterial({
+                color: 0x000000,
+                transparent: true,
+                opacity: 0.2,
+                depthWrite: false,
+            }),
+        );
+
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.y = 0.02 / mesh.scale.y;
+        mesh.add(shadow);
+    }
+
+    return mesh;
+}
+
 export async function loadModels(): Promise<ModelSet> {
     const loader = new GLTFLoader();
 
-    const [airplane, airship, roadTile, roadTileEmpty, sideTrees, obstacle1, obstacle2] = await Promise.all([
+    const [airplane, airship, roadTile, roadTileEmpty, singleTree, sideTrees, obstacle1, obstacle2] = await Promise.all([
         loader.loadAsync("/models/airplane.glb"),
         loader.loadAsync("/models/arship_obst.glb"),
         loader.loadAsync("/models/road_tile.glb"),
         loader.loadAsync("/models/road_tile_empty.glb"),
+        loader.loadAsync("/models/sngle_tree.glb"),
         loader.loadAsync("/models/side_trees.glb"),
         loader.loadAsync("/models/obstacle_1.glb"),
         loader.loadAsync("/models/obstacle_2.glb"),
@@ -192,8 +232,8 @@ export async function loadModels(): Promise<ModelSet> {
         airplane: prepareModel(airplane.scene, {
             rotationX: 0,
             rotationY: -Math.PI / 2,
-            width: 1.3,
-            depth: 1.3,
+            width: 1,
+            depth: 1,
         }),
 
         airship: prepareModel(airship.scene, {
@@ -206,6 +246,13 @@ export async function loadModels(): Promise<ModelSet> {
         roadTile: prepareRoadTile(roadTile.scene),
 
         roadTileEmpty: prepareRoadTile(roadTileEmpty.scene),
+
+        singleTree: prepareModel(singleTree.scene, {
+            rotationX: 0,
+            rotationY: 0,
+            width: 1.2,
+            depth: 1.2,
+        }),
         
         sideTrees: prepareModel(sideTrees.scene, {
             rotationX: 0,
@@ -217,15 +264,15 @@ export async function loadModels(): Promise<ModelSet> {
         obstacle1: prepareModel(obstacle1.scene, {
             rotationX: 0,
             rotationY: 0,
-            width: 3,
-            depth: 3,
+            width: 2,
+            depth: 2,
         }),
 
         obstacle2: prepareModel(obstacle2.scene, {
             rotationX: 0,
             rotationY: 0,
-            width: 3,
-            depth: 3,
+            width: 2,
+            depth: 2,
         }),
     };
 }

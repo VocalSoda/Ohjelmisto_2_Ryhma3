@@ -18,12 +18,19 @@ export interface Airport {
     best_score?: number;
 }
 
+export interface LevelBlocker {
+    x: number;
+    w: number;
+    kind: "tree" | "building1" | "building2";
+}
+
 export interface LevelLane {
     row: number;
     type: string;
     dir: number;
     speed: number;
     obstacles: LevelObstacle[];
+    blockers?: LevelBlocker[];
     shuttle?: boolean;
     range?: number;
 }

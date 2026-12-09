@@ -14840,6 +14840,69 @@ var BoxGeometry = class _BoxGeometry extends BufferGeometry {
     return new _BoxGeometry(data.width, data.height, data.depth, data.widthSegments, data.heightSegments, data.depthSegments);
   }
 };
+var CircleGeometry = class _CircleGeometry extends BufferGeometry {
+  /**
+   * Constructs a new circle geometry.
+   *
+   * @param {number} [radius=1] - Radius of the circle.
+   * @param {number} [segments=32] - Number of segments (triangles), minimum = `3`.
+   * @param {number} [thetaStart=0] - Start angle for first segment in radians.
+   * @param {number} [thetaLength=Math.PI*2] - The central angle, often called theta,
+   * of the circular sector in radians. The default value results in a complete circle.
+   */
+  constructor(radius = 1, segments = 32, thetaStart = 0, thetaLength = Math.PI * 2) {
+    super();
+    this.type = "CircleGeometry";
+    this.parameters = {
+      radius,
+      segments,
+      thetaStart,
+      thetaLength
+    };
+    segments = Math.max(3, segments);
+    const indices = [];
+    const vertices = [];
+    const normals = [];
+    const uvs = [];
+    const vertex2 = new Vector3();
+    const uv = new Vector2();
+    vertices.push(0, 0, 0);
+    normals.push(0, 0, 1);
+    uvs.push(0.5, 0.5);
+    for (let s = 0, i = 3; s <= segments; s++, i += 3) {
+      const segment = thetaStart + s / segments * thetaLength;
+      vertex2.x = radius * Math.cos(segment);
+      vertex2.y = radius * Math.sin(segment);
+      vertices.push(vertex2.x, vertex2.y, vertex2.z);
+      normals.push(0, 0, 1);
+      uv.x = (vertices[i] / radius + 1) / 2;
+      uv.y = (vertices[i + 1] / radius + 1) / 2;
+      uvs.push(uv.x, uv.y);
+    }
+    for (let i = 1; i <= segments; i++) {
+      indices.push(i, i + 1, 0);
+    }
+    this.setIndex(indices);
+    this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+    this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+    this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  }
+  copy(source) {
+    super.copy(source);
+    this.parameters = Object.assign({}, source.parameters);
+    return this;
+  }
+  /**
+   * Factory method for creating an instance of this class from the given
+   * JSON object.
+   *
+   * @param {Object} data - A JSON object representing the serialized geometry.
+   * @return {CircleGeometry} A new instance.
+   */
+  static fromJSON(data) {
+    return new _CircleGeometry(data.radius, data.segments, data.thetaStart, data.thetaLength);
+  }
+};
 var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
   /**
    * Constructs a new cylinder geometry.
@@ -34149,13 +34212,40 @@ function createTraffic(models, type, length) {
   if (length >= 2.2) return createBus(length, colors);
   return createCar(length, colors);
 }
+function createStaticObstacle(models, kind, width) {
+  const isTree = kind === "tree";
+  const model = isTree ? models.singleTree : kind === "building2" ? models.obstacle2 : models.obstacle1;
+  const mesh = model.clone(true);
+  mesh.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(mesh);
+  const size = bounds.getSize(new Vector3());
+  const scale = width / Math.max(size.x, 1e-4);
+  mesh.scale.multiplyScalar(scale);
+  if (isTree) {
+    const shadowRadius = width / 2 / mesh.scale.x;
+    const shadow = new Mesh(
+      new CircleGeometry(shadowRadius, 24),
+      new MeshBasicMaterial({
+        color: 0,
+        transparent: true,
+        opacity: 0.2,
+        depthWrite: false
+      })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02 / mesh.scale.y;
+    mesh.add(shadow);
+  }
+  return mesh;
+}
 async function loadModels() {
   const loader = new GLTFLoader();
-  const [airplane, airship, roadTile, roadTileEmpty, sideTrees, obstacle1, obstacle2] = await Promise.all([
+  const [airplane, airship, roadTile, roadTileEmpty, singleTree, sideTrees, obstacle1, obstacle2] = await Promise.all([
     loader.loadAsync("/models/airplane.glb"),
     loader.loadAsync("/models/arship_obst.glb"),
     loader.loadAsync("/models/road_tile.glb"),
     loader.loadAsync("/models/road_tile_empty.glb"),
+    loader.loadAsync("/models/sngle_tree.glb"),
     loader.loadAsync("/models/side_trees.glb"),
     loader.loadAsync("/models/obstacle_1.glb"),
     loader.loadAsync("/models/obstacle_2.glb")
@@ -34171,8 +34261,8 @@ async function loadModels() {
     airplane: prepareModel(airplane.scene, {
       rotationX: 0,
       rotationY: -Math.PI / 2,
-      width: 1.3,
-      depth: 1.3
+      width: 1,
+      depth: 1
     }),
     airship: prepareModel(airship.scene, {
       rotationX: 0,
@@ -34182,6 +34272,12 @@ async function loadModels() {
     }),
     roadTile: prepareRoadTile(roadTile.scene),
     roadTileEmpty: prepareRoadTile(roadTileEmpty.scene),
+    singleTree: prepareModel(singleTree.scene, {
+      rotationX: 0,
+      rotationY: 0,
+      width: 1.2,
+      depth: 1.2
+    }),
     sideTrees: prepareModel(sideTrees.scene, {
       rotationX: 0,
       rotationY: Math.PI / 2,
@@ -34191,14 +34287,14 @@ async function loadModels() {
     obstacle1: prepareModel(obstacle1.scene, {
       rotationX: 0,
       rotationY: 0,
-      width: 3,
-      depth: 3
+      width: 2,
+      depth: 2
     }),
     obstacle2: prepareModel(obstacle2.scene, {
       rotationX: 0,
       rotationY: 0,
-      width: 3,
-      depth: 3
+      width: 2,
+      depth: 2
     })
   };
 }
@@ -34319,7 +34415,7 @@ function createLaneFloor(models, lane, row, rows) {
   if (row === rows - 1) {
     return createStrip(GOAL_COLOR);
   }
-  if (!lane) {
+  if (!lane || lane.type === "safe") {
     return createStrip(MEDIAN_COLOR);
   }
   const baseColor = LANE_COLORS[lane.type] ?? LANE_COLORS.service;
@@ -34498,7 +34594,10 @@ function mergeModelByMaterial(source) {
   const buckets = /* @__PURE__ */ new Map();
   let supported = true;
   source.traverse((child) => {
-    if (!(child instanceof Mesh) || Array.isArray(child.material)) {
+    if (!(child instanceof Mesh)) {
+      return;
+    }
+    if (Array.isArray(child.material)) {
       supported = false;
       return;
     }
@@ -34534,6 +34633,94 @@ function createTree(models) {
   }
   const template = mergedTreeTemplates.get(models);
   return (template ?? models.sideTrees).clone(true);
+}
+function createRandom(seed) {
+  const text = String(seed ?? "runway-hop");
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  let state = hash >>> 0;
+  return () => {
+    state = state + 1831565813 | 0;
+    let value = Math.imul(state ^ state >>> 15, 1 | state);
+    value = value + Math.imul(value ^ value >>> 7, 61 | value) ^ value;
+    return ((value ^ value >>> 14) >>> 0) / 4294967296;
+  };
+}
+var SIDE_SCENERY_X = 12;
+function addSideScenery(models, rows, seed, getRowGroup) {
+  const random = createRandom(seed);
+  const sideX = SIDE_SCENERY_X;
+  const buildingRows = /* @__PURE__ */ new Set();
+  for (let row = 0; row < rows; row += 2) {
+    const hasNeighbour = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) < 4);
+    if (!hasNeighbour && random() < 0.08) {
+      buildingRows.add(row);
+    }
+  }
+  for (let row = 0; row < rows; row += 2) {
+    const jitter = (random() - 0.5) * 0.6;
+    if (buildingRows.has(row)) {
+      const building = (random() < 0.5 ? models.obstacle1 : models.obstacle2).clone(true);
+      const scale2 = 0.5 + random() * 0.15;
+      building.scale.multiplyScalar(scale2);
+      building.position.set(sideX + 1.4 + random() * 1, 0, jitter);
+      building.rotation.y = (random() - 0.5) * 0.35;
+      setShadowFlags(building, true, true);
+      getRowGroup(row).add(building);
+      continue;
+    }
+    const nearBuilding = [...buildingRows].some((buildingRow) => Math.abs(buildingRow - row) <= 2);
+    if (nearBuilding) {
+      continue;
+    }
+    const tree = createTree(models);
+    const scale = 0.45 + random() * 0.2;
+    tree.scale.multiplyScalar(scale);
+    tree.position.set(sideX + 1.4 + random() * 1.4, 0, jitter);
+    tree.rotation.y = (random() - 0.5) * 0.35;
+    setShadowFlags(tree, true, true);
+    getRowGroup(row).add(tree);
+  }
+}
+function addEdgeScenery(models, rows, seed, getRowGroup) {
+  const random = createRandom(`${String(seed ?? "runway-hop")}:edges`);
+  const bands = [
+    { start: 3.5, step: 2.5, direction: 1 },
+    { start: -(rows - 1) - 2.5, step: 4, direction: -1 }
+  ];
+  let buildingIndex = 0;
+  for (const band of bands) {
+    for (let depth = 0; depth < 3; depth += 1) {
+      const z = band.start + band.direction * depth * band.step;
+      const row = Math.round(-z);
+      for (let x = -14; x <= 16; x += 4) {
+        const px = x + (random() - 0.5) * 2.5;
+        const jitter = (random() - 0.5) * 1.5;
+        const roll = random();
+        if (roll < 0.2) {
+          const building = (buildingIndex % 2 === 0 ? models.obstacle1 : models.obstacle2).clone(true);
+          const scale = 0.5 + random() * 0.2;
+          buildingIndex += 1;
+          building.scale.multiplyScalar(scale);
+          building.position.set(px, 0, z + jitter + row);
+          building.rotation.y = (random() - 0.5) * 0.5;
+          setShadowFlags(building, true, true);
+          getRowGroup(row).add(building);
+        } else if (roll < 0.75) {
+          const tree = createTree(models);
+          const scale = 0.8 + random() * 0.4;
+          tree.scale.multiplyScalar(scale);
+          tree.position.set(px, 0, z + jitter + row);
+          tree.rotation.y = (random() - 0.5) * 0.5;
+          setShadowFlags(tree, true, true);
+          getRowGroup(row).add(tree);
+        }
+      }
+    }
+  }
 }
 function addScenery(models, rows, lanes, getRowGroup) {
   const medians = [];
@@ -34669,9 +34856,53 @@ function buildWorld(models, level) {
   for (let row = rows; row < rows + BACKDROP_ROWS; row += 1) {
     addBackdropRow(row);
   }
-  addScenery(models, rows, lanes, getRowGroup);
+  const sceneryGroup = new Group();
+  const sceneryRows = /* @__PURE__ */ new Map();
+  function getSceneryRowGroup(row) {
+    let rowGroup = sceneryRows.get(row);
+    if (!rowGroup) {
+      rowGroup = new Group();
+      rowGroup.position.z = -row;
+      sceneryGroup.add(rowGroup);
+      sceneryRows.set(row, rowGroup);
+    }
+    return rowGroup;
+  }
+  addScenery(models, rows, lanes, getSceneryRowGroup);
+  const scenerySeed = level.seed ?? level.game_id ?? level.airport?.icao;
+  addSideScenery(models, rows, scenerySeed, getSceneryRowGroup);
+  addEdgeScenery(models, rows, scenerySeed, getSceneryRowGroup);
+  const blockers = [];
   for (const lane of lanes.values()) {
+    if (lane.type === "safe") {
+      for (const blocker of lane.blockers ?? []) {
+        const mesh = createStaticObstacle(models, blocker.kind, blocker.w * WORLD_SCALE);
+        mesh.position.set((blocker.x + blocker.w / 2) * WORLD_SCALE, 0, 0);
+        getSceneryRowGroup(lane.row).add(mesh);
+        blockers.push({
+          row: lane.row,
+          x: blocker.x,
+          width: blocker.w,
+          mesh
+        });
+      }
+      continue;
+    }
     queueLaneObstacles(lane, trafficBuckets, true);
+  }
+  const mergedScenery = mergeModelByMaterial(sceneryGroup);
+  if (mergedScenery) {
+    mergedScenery.traverse((child) => {
+      if (!(child instanceof Mesh)) {
+        return;
+      }
+      const basic = child.material instanceof MeshBasicMaterial;
+      child.castShadow = !basic;
+      child.receiveShadow = !basic;
+    });
+    group.add(mergedScenery);
+  } else {
+    group.add(sceneryGroup);
   }
   const trafficGroup = new Group();
   group.add(trafficGroup);
@@ -34680,6 +34911,7 @@ function buildWorld(models, level) {
     group,
     rows,
     obstacles,
+    blockers,
     rowGroups
   };
 }
@@ -34715,6 +34947,17 @@ function collides(world, row, x) {
   }
   return false;
 }
+function blockedByStatic(world, row, x) {
+  for (const blocker of world.blockers) {
+    if (blocker.row !== row) {
+      continue;
+    }
+    if (x + PLAYER_HALF_WIDTH >= blocker.x && x - PLAYER_HALF_WIDTH <= blocker.x + blocker.width) {
+      return true;
+    }
+  }
+  return false;
+}
 function toServerX(x) {
   return x / WORLD_SCALE;
 }
@@ -34739,6 +34982,7 @@ var HOP_HEIGHT = 0.55;
 var MAX_QUEUED_MOVES = 4;
 var ROW_CULL_BEHIND = 12;
 var ROW_CULL_AHEAD = 38;
+var TILE_SIZE = 1;
 var DIRECTION_HEADINGS = {
   down: Math.PI,
   left: Math.PI / 2,
@@ -34862,13 +35106,16 @@ function createGame2(container2) {
     if (state.status !== "playing" || !world || hopTime < HOP_DURATION) return;
     let nextX = playerX;
     let nextRow = state.row;
-    if (direction === "left") nextX -= 1;
-    if (direction === "right") nextX += 1;
-    if (direction === "up") nextRow += 1;
-    if (direction === "down") nextRow -= 1;
+    if (direction === "left") nextX -= TILE_SIZE;
+    if (direction === "right") nextX += TILE_SIZE;
+    if (direction === "up") nextRow += TILE_SIZE;
+    if (direction === "down") nextRow -= TILE_SIZE;
     nextX = Math.max(PLAYER_MIN_X, Math.min(PLAYER_MAX_X, nextX));
     nextRow = Math.max(0, Math.min(world.rows - 1, nextRow));
     if (nextX === playerX && nextRow === state.row) {
+      return;
+    }
+    if (blockedByStatic(world, nextRow, toServerX(nextX))) {
       return;
     }
     hopFrom.copy(playerPosition);

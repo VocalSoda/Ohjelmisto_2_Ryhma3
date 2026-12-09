@@ -3,7 +3,7 @@ import { createLighting } from "./lighting";
 import { loadModels } from "./models";
 import type { ModelSet } from "./models";
 import type { Direction, FinishInfo, FinishReason, Game, GameState, GameStatus, Level } from "./types";
-import { buildWorld, collides, moveObstacles, PLAYER_MAX_X, PLAYER_MIN_X, toServerX, TRAFFIC_WRAP_HALF_WIDTH } from "./world";
+import { blockedByStatic, buildWorld, collides, moveObstacles, PLAYER_MAX_X, PLAYER_MIN_X, toServerX, TRAFFIC_WRAP_HALF_WIDTH } from "./world";
 import type { WorldView } from "./world";
 
 const CAMERA_FOV = 50;
@@ -25,6 +25,7 @@ const HOP_HEIGHT = 0.55;
 const MAX_QUEUED_MOVES = 4;
 const ROW_CULL_BEHIND = 12;
 const ROW_CULL_AHEAD = 38;
+const TILE_SIZE = 1;
 
 const DIRECTION_HEADINGS: Record<Direction, number> = {
     down: Math.PI,
@@ -195,10 +196,10 @@ export function createGame(container: HTMLElement): Game {
         let nextX = playerX;
         let nextRow = state.row;
 
-        if (direction === "left") nextX -= 1;
-        if (direction === "right") nextX += 1;
-        if (direction === "up") nextRow += 1;
-        if (direction === "down") nextRow -= 1;
+        if (direction === "left") nextX -= TILE_SIZE;
+        if (direction === "right") nextX += TILE_SIZE;
+        if (direction === "up") nextRow += TILE_SIZE;
+        if (direction === "down") nextRow -= TILE_SIZE;
 
         nextX = Math.max(PLAYER_MIN_X, Math.min(PLAYER_MAX_X, nextX));
         nextRow = Math.max(0, Math.min(world.rows - 1, nextRow));
@@ -207,6 +208,10 @@ export function createGame(container: HTMLElement): Game {
             nextX === playerX && 
             nextRow === state.row
         ) {
+            return;
+        }
+
+        if (blockedByStatic(world, nextRow, toServerX(nextX))) {
             return;
         }
 
