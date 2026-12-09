@@ -35,38 +35,9 @@
             justify-content: center;
             align-items: flex-start;
             overflow-y: auto;
-            background: linear-gradient(180deg, #54c8f2 0%, #a5e8f7 65%, #d9f7fa 100%);
+            background: #9bd9ef url("/sky-background.png") center / cover no-repeat;
             z-index: 10;
             padding: 20px;
-        }
-
-        #main-menu::before,
-        #main-menu::after {
-            content: "☁";
-            position: fixed;
-            color: white;
-            font-size: 100px;
-            opacity: 0.75;
-            animation: cloudMove 18s linear infinite;
-            pointer-events: none;
-        }
-
-        #main-menu::before {
-            top: 10%;
-            left: -120px;
-        }
-
-        #main-menu::after {
-            top: 72%;
-            left: -180px;
-            font-size: 75px;
-            animation-duration: 25s;
-            animation-delay: -8s;
-        }
-
-        @keyframes cloudMove {
-            from { transform: translateX(0); }
-            to { transform: translateX(calc(100vw + 250px)); }
         }
 
         .menu-card {
@@ -76,23 +47,16 @@
             max-width: 430px;
             margin: auto;
             padding: 30px;
-            background: rgba(255, 255, 255, 0.94);
-            border: 4px solid white;
-            border-radius: 24px;
-            box-shadow: 0 15px 35px rgba(29, 100, 140, 0.2);
+            background: #171717;
+            border: 4px solid #e58b58;
+            border-radius: 2px;
+            box-shadow: 0 15px 35px rgba(15, 13, 10, 0.4);
             box-sizing: border-box;
         }
 
-        .plane {
-            display: block;
-            margin-bottom: 4px;
-            font-size: 54px;
-            text-align: center;
-        }
-
         .game-title {
-            margin: 4px 0 8px;
-            color: #174b78;
+            margin: 0 0 8px;
+            color: #f2a66f;
             font-size: 36px;
             font-weight: 900;
             letter-spacing: 2px;
@@ -101,7 +65,7 @@
 
         .menu-subtitle {
             margin: 0 0 20px;
-            color: #5b7f96;
+            color: #de9870;
             font-size: 16px;
             text-align: center;
         }
@@ -109,7 +73,7 @@
         .input-label {
             display: block;
             margin: 14px 0 7px;
-            color: #315d78;
+            color: #f2a66f;
             font-weight: 700;
         }
 
@@ -118,18 +82,22 @@
             width: 100%;
             min-width: 0;
             padding: 11px 12px;
-            border: 2px solid #cceaf5;
+            border: 2px solid #8b5a3c;
             border-radius: 9px;
-            background: #fff;
-            color: #23465d;
+            background: #292520;
+            color: #f3ead7;
             font-size: 15px;
             box-sizing: border-box;
             outline: none;
         }
 
+        .menu-card input::placeholder {
+            color: #b7aa95;
+        }
+
         .menu-card input:focus,
         .menu-card select:focus {
-            border-color: #42bde9;
+            border-color: #e8bd4a;
         }
 
         .airport-picker {
@@ -163,7 +131,7 @@
             border: 0;
             border-radius: 7px;
             background: transparent;
-            color: #315d78;
+            color: #f2a66f;
             font-size: 16px;
             cursor: pointer;
         }
@@ -219,14 +187,14 @@
 
         .menu-footer {
             margin: 18px 0 0;
-            color: #7895a7;
+            color: #de9870;
             font-size: 13px;
             text-align: center;
         }
 
         #menu-error {
             margin: 12px 0 0;
-            color: #b3261e;
+            color: #ff8e83;
             font-size: 13px;
         }
 
@@ -234,24 +202,24 @@
             width: 100%;
             margin-top: 22px;
             padding: 15px;
-            border: 0;
-            border-radius: 4px;
-            background: linear-gradient(180deg, #ffdb55, #ffb82e);
-            color: #68460a;
+            border: 2px solid #6f547c;
+            border-radius: 2px;
+            background: #aa8fc0;
+            color: #111;
             font-size: 19px;
             font-weight: 900;
             letter-spacing: 1px;
             cursor: pointer;
-            box-shadow: 0 5px 0 #e69b20;
+            transition: background-color 0.15s, color 0.15s;
         }
 
         #start-button:hover {
-            background: #ffcf42;
+            background: #b99dce;
+            color: #111;
         }
 
         #start-button:active {
-            transform: translateY(2px);
-            box-shadow: 0 3px 0 #e69b20;
+            background: #9577ad;
         }
 
         #start-button:disabled {
@@ -437,7 +405,6 @@
 
     <div id="main-menu">
         <div class="menu-card">
-            <div class="plane" aria-hidden="true">✈️</div>
             <h1 class="game-title">RUNWAY HOP</h1>
             <p class="menu-subtitle">Choose your flight</p>
 
@@ -474,7 +441,7 @@
 
             <p id="menu-error" hidden></p>
 
-            <button id="start-button">LET'S FLY!</button>
+            <button id="start-button">START THE GAME!</button>
             <p class="menu-footer">Ready for takeoff?</p>
         </div>
     </div>
