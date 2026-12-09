@@ -1,9 +1,13 @@
 // api.ts
-async function createGame(icao, playerName) {
+async function createGame(fromIcao, toIcao, playerName) {
   const response = await fetch("/api/games", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ icao, player_name: playerName })
+    body: JSON.stringify({
+      from_icao: fromIcao,
+      to_icao: toIcao,
+      player_name: playerName
+    })
   });
   if (!response.ok) {
     throw new Error(`Could not create game: ${response.status}`);
@@ -205,6 +209,7 @@ var NotEqualCompare = 517;
 var GreaterEqualCompare = 518;
 var AlwaysCompare = 519;
 var StaticDrawUsage = 35044;
+var DynamicDrawUsage = 35048;
 var GLSL3 = "300 es";
 var WebGLCoordinateSystem = 2e3;
 var WebGPUCoordinateSystem = 2001;
@@ -14835,69 +14840,6 @@ var BoxGeometry = class _BoxGeometry extends BufferGeometry {
     return new _BoxGeometry(data.width, data.height, data.depth, data.widthSegments, data.heightSegments, data.depthSegments);
   }
 };
-var CircleGeometry = class _CircleGeometry extends BufferGeometry {
-  /**
-   * Constructs a new circle geometry.
-   *
-   * @param {number} [radius=1] - Radius of the circle.
-   * @param {number} [segments=32] - Number of segments (triangles), minimum = `3`.
-   * @param {number} [thetaStart=0] - Start angle for first segment in radians.
-   * @param {number} [thetaLength=Math.PI*2] - The central angle, often called theta,
-   * of the circular sector in radians. The default value results in a complete circle.
-   */
-  constructor(radius = 1, segments = 32, thetaStart = 0, thetaLength = Math.PI * 2) {
-    super();
-    this.type = "CircleGeometry";
-    this.parameters = {
-      radius,
-      segments,
-      thetaStart,
-      thetaLength
-    };
-    segments = Math.max(3, segments);
-    const indices = [];
-    const vertices = [];
-    const normals = [];
-    const uvs = [];
-    const vertex2 = new Vector3();
-    const uv = new Vector2();
-    vertices.push(0, 0, 0);
-    normals.push(0, 0, 1);
-    uvs.push(0.5, 0.5);
-    for (let s = 0, i = 3; s <= segments; s++, i += 3) {
-      const segment = thetaStart + s / segments * thetaLength;
-      vertex2.x = radius * Math.cos(segment);
-      vertex2.y = radius * Math.sin(segment);
-      vertices.push(vertex2.x, vertex2.y, vertex2.z);
-      normals.push(0, 0, 1);
-      uv.x = (vertices[i] / radius + 1) / 2;
-      uv.y = (vertices[i + 1] / radius + 1) / 2;
-      uvs.push(uv.x, uv.y);
-    }
-    for (let i = 1; i <= segments; i++) {
-      indices.push(i, i + 1, 0);
-    }
-    this.setIndex(indices);
-    this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
-    this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
-    this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-  }
-  copy(source) {
-    super.copy(source);
-    this.parameters = Object.assign({}, source.parameters);
-    return this;
-  }
-  /**
-   * Factory method for creating an instance of this class from the given
-   * JSON object.
-   *
-   * @param {Object} data - A JSON object representing the serialized geometry.
-   * @return {CircleGeometry} A new instance.
-   */
-  static fromJSON(data) {
-    return new _CircleGeometry(data.radius, data.segments, data.thetaStart, data.thetaLength);
-  }
-};
 var CylinderGeometry = class _CylinderGeometry extends BufferGeometry {
   /**
    * Constructs a new cylinder geometry.
@@ -15117,6 +15059,98 @@ var PlaneGeometry = class _PlaneGeometry extends BufferGeometry {
    */
   static fromJSON(data) {
     return new _PlaneGeometry(data.width, data.height, data.widthSegments, data.heightSegments);
+  }
+};
+var SphereGeometry = class _SphereGeometry extends BufferGeometry {
+  /**
+   * Constructs a new sphere geometry.
+   *
+   * @param {number} [radius=1] - The sphere radius.
+   * @param {number} [widthSegments=32] - The number of horizontal segments. Minimum value is `3`.
+   * @param {number} [heightSegments=16] - The number of vertical segments. Minimum value is `2`.
+   * @param {number} [phiStart=0] - The horizontal starting angle in radians.
+   * @param {number} [phiLength=Math.PI*2] - The horizontal sweep angle size.
+   * @param {number} [thetaStart=0] - The vertical starting angle in radians.
+   * @param {number} [thetaLength=Math.PI] - The vertical sweep angle size.
+   */
+  constructor(radius = 1, widthSegments = 32, heightSegments = 16, phiStart = 0, phiLength = Math.PI * 2, thetaStart = 0, thetaLength = Math.PI) {
+    super();
+    this.type = "SphereGeometry";
+    this.parameters = {
+      radius,
+      widthSegments,
+      heightSegments,
+      phiStart,
+      phiLength,
+      thetaStart,
+      thetaLength
+    };
+    widthSegments = Math.max(3, Math.floor(widthSegments));
+    heightSegments = Math.max(2, Math.floor(heightSegments));
+    const thetaEnd = Math.min(thetaStart + thetaLength, Math.PI);
+    let index = 0;
+    const grid = [];
+    const vertex2 = new Vector3();
+    const normal = new Vector3();
+    const indices = [];
+    const vertices = [];
+    const normals = [];
+    const uvs = [];
+    for (let iy = 0; iy <= heightSegments; iy++) {
+      const verticesRow = [];
+      const v = iy / heightSegments;
+      const theta = thetaStart + v * thetaLength;
+      const y = radius * Math.cos(theta);
+      const ringRadius = Math.sqrt(radius * radius - y * y);
+      let uOffset = 0;
+      if (iy === 0 && thetaStart === 0) {
+        uOffset = 0.5 / widthSegments;
+      } else if (iy === heightSegments && thetaEnd === Math.PI) {
+        uOffset = -0.5 / widthSegments;
+      }
+      for (let ix = 0; ix <= widthSegments; ix++) {
+        const u = ix / widthSegments;
+        const phi = phiStart + u * phiLength;
+        vertex2.x = -ringRadius * Math.cos(phi);
+        vertex2.y = y;
+        vertex2.z = ringRadius * Math.sin(phi);
+        vertices.push(vertex2.x, vertex2.y, vertex2.z);
+        normal.copy(vertex2).normalize();
+        normals.push(normal.x, normal.y, normal.z);
+        uvs.push(u + uOffset, 1 - v);
+        verticesRow.push(index++);
+      }
+      grid.push(verticesRow);
+    }
+    for (let iy = 0; iy < heightSegments; iy++) {
+      for (let ix = 0; ix < widthSegments; ix++) {
+        const a = grid[iy][ix + 1];
+        const b = grid[iy][ix];
+        const c = grid[iy + 1][ix];
+        const d = grid[iy + 1][ix + 1];
+        if (iy !== 0 || thetaStart > 0) indices.push(a, b, d);
+        if (iy !== heightSegments - 1 || thetaEnd < Math.PI) indices.push(b, c, d);
+      }
+    }
+    this.setIndex(indices);
+    this.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+    this.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+    this.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
+  }
+  copy(source) {
+    super.copy(source);
+    this.parameters = Object.assign({}, source.parameters);
+    return this;
+  }
+  /**
+   * Factory method for creating an instance of this class from the given
+   * JSON object.
+   *
+   * @param {Object} data - A JSON object representing the serialized geometry.
+   * @return {SphereGeometry} A new instance.
+   */
+  static fromJSON(data) {
+    return new _SphereGeometry(data.radius, data.widthSegments, data.heightSegments, data.phiStart, data.phiLength, data.thetaStart, data.thetaLength);
   }
 };
 function cloneUniforms(src) {
@@ -30926,7 +30960,394 @@ var WebGLRenderer = class {
   }
 };
 
+// lighting.ts
+var DAY_LENGTH = 60;
+var START_TIME = 0.35;
+var SKY_TILT = MathUtils.degToRad(55);
+var SKY_YAW = MathUtils.degToRad(20);
+var SKY_RADIUS = 150;
+var SHADOW_EXTENT = 24;
+var LIGHT_DISTANCE = 40;
+var DAY = {
+  key: 16773586,
+  hemiSky: 13624564,
+  hemiGround: 7309923,
+  zenith: 4161476,
+  horizon: 13624564,
+  fog: 13624564,
+  keyIntensity: 1.35,
+  hemiIntensity: 0.7
+};
+var DUSK = {
+  key: 16751964,
+  hemiSky: 15249552,
+  hemiGround: 5985607,
+  zenith: 3362943,
+  horizon: 16165227,
+  fog: 15312766,
+  keyIntensity: 1.2,
+  hemiIntensity: 0.7
+};
+var NIGHT = {
+  key: 12111092,
+  hemiSky: 5006220,
+  hemiGround: 2765606,
+  zenith: 660528,
+  horizon: 1912138,
+  fog: 1582140,
+  keyIntensity: 0.55,
+  hemiIntensity: 0.65
+};
+function toPalette(spec) {
+  return {
+    key: new Color(spec.key),
+    hemiSky: new Color(spec.hemiSky),
+    hemiGround: new Color(spec.hemiGround),
+    zenith: new Color(spec.zenith),
+    horizon: new Color(spec.horizon),
+    fog: new Color(spec.fog),
+    keyIntensity: spec.keyIntensity,
+    hemiIntensity: spec.hemiIntensity
+  };
+}
+function mixPalette(target, a, b, amount) {
+  target.key.lerpColors(a.key, b.key, amount);
+  target.hemiSky.lerpColors(a.hemiSky, b.hemiSky, amount);
+  target.hemiGround.lerpColors(a.hemiGround, b.hemiGround, amount);
+  target.zenith.lerpColors(a.zenith, b.zenith, amount);
+  target.horizon.lerpColors(a.horizon, b.horizon, amount);
+  target.fog.lerpColors(a.fog, b.fog, amount);
+  target.keyIntensity = MathUtils.lerp(a.keyIntensity, b.keyIntensity, amount);
+  target.hemiIntensity = MathUtils.lerp(a.hemiIntensity, b.hemiIntensity, amount);
+}
+var DAY_PALETTE = toPalette(DAY);
+var DUSK_PALETTE = toPalette(DUSK);
+var NIGHT_PALETTE = toPalette(NIGHT);
+var SUN_LOW = new Color(16756838);
+var SUN_HIGH = new Color(16774102);
+var MOON = new Color(14674175);
+var skyVertexShader = (
+  /* glsl */
+  `
+    varying vec3 vDirection;
+
+    void main() {
+        vDirection = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+`
+);
+var skyFragmentShader = (
+  /* glsl */
+  `
+    uniform vec3 uSunDirection;
+    uniform vec3 uMoonDirection;
+    uniform vec3 uSunColor;
+    uniform vec3 uMoonColor;
+    uniform vec3 uZenithColor;
+    uniform vec3 uHorizonColor;
+    uniform float uStars;
+    uniform float uTime;
+
+    varying vec3 vDirection;
+
+    float hash(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.zyx + 31.32);
+        return fract((p.x + p.y) * p.z);
+    }
+
+    void main() {
+        vec3 direction = normalize(vDirection);
+        float skyHeight = clamp(direction.y, 0.0, 1.0);
+        vec3 color = mix(uHorizonColor, uZenithColor, pow(skyHeight, 0.4));
+
+        float belowHorizon = 1.0 - smoothstep(-0.1, 0.0, direction.y);
+        color = mix(color, uHorizonColor * 0.88, belowHorizon);
+
+        float horizonFade = smoothstep(-0.03, 0.02, direction.y);
+        float sunGlow = smoothstep(-0.2, 0.0, uSunDirection.y);
+        float moonGlow = smoothstep(-0.2, 0.0, uMoonDirection.y);
+
+        float sun = max(dot(direction, uSunDirection), 0.0);
+        float sunDisc = smoothstep(0.9994, 0.9997, sun);
+        color += uSunColor * (sunDisc * 1.5 + pow(sun, 32.0) * 0.22 * sunGlow) * horizonFade;
+
+        float moon = max(dot(direction, uMoonDirection), 0.0);
+        float moonDisc = smoothstep(0.9996, 0.9998, moon);
+        color += uMoonColor * (moonDisc * 1.3 + pow(moon, 64.0) * 0.18 * moonGlow) * horizonFade;
+
+        vec3 starCell = floor(direction * 220.0);
+        float starHash = hash(starCell);
+        float star = step(0.9975, starHash);
+        star *= smoothstep(0.0, 0.15, direction.y);
+        star *= 0.7 + 0.3 * sin(uTime * 3.0 + starHash * 30.0);
+        color += vec3(star) * uStars;
+
+        gl_FragColor = vec4(color, 1.0);
+
+        #include <colorspace_fragment>
+    }
+`
+);
+function createLighting(scene) {
+  const sunDirection = new Vector3();
+  const moonDirection = new Vector3();
+  const keyDirection = new Vector3();
+  const sunColor = new Color();
+  const uniforms = {
+    uSunDirection: { value: sunDirection },
+    uMoonDirection: { value: moonDirection },
+    uSunColor: { value: sunColor },
+    uMoonColor: { value: MOON },
+    uZenithColor: { value: new Color() },
+    uHorizonColor: { value: new Color() },
+    uStars: { value: 0 },
+    uTime: { value: 0 }
+  };
+  const sky = new Mesh(
+    new SphereGeometry(SKY_RADIUS, 32, 16),
+    new ShaderMaterial({
+      uniforms,
+      vertexShader: skyVertexShader,
+      fragmentShader: skyFragmentShader,
+      side: BackSide,
+      depthWrite: false,
+      fog: false
+    })
+  );
+  sky.frustumCulled = false;
+  sky.renderOrder = -1;
+  scene.add(sky);
+  const key = new DirectionalLight(16777215, 1);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.bias = -5e-4;
+  key.shadow.normalBias = 0.03;
+  const shadowCamera = key.shadow.camera;
+  shadowCamera.left = -SHADOW_EXTENT;
+  shadowCamera.right = SHADOW_EXTENT;
+  shadowCamera.top = SHADOW_EXTENT;
+  shadowCamera.bottom = -SHADOW_EXTENT;
+  shadowCamera.near = 1;
+  shadowCamera.far = LIGHT_DISTANCE * 2.5;
+  shadowCamera.updateProjectionMatrix();
+  scene.add(key);
+  scene.add(key.target);
+  const hemisphere = new HemisphereLight(16777215, 4473924, 1);
+  scene.add(hemisphere);
+  const palette = toPalette(DAY);
+  let timeOfDay = START_TIME;
+  let elapsed = 0;
+  function updateSun() {
+    const angle = (timeOfDay - 0.25) * Math.PI * 2;
+    const arc = Math.sin(angle);
+    const x = -Math.sin(SKY_TILT) * arc;
+    const z = Math.cos(angle);
+    const cosYaw = Math.cos(SKY_YAW);
+    const sinYaw = Math.sin(SKY_YAW);
+    sunDirection.set(x * cosYaw + z * sinYaw, Math.cos(SKY_TILT) * arc, z * cosYaw - x * sinYaw).normalize();
+    moonDirection.copy(sunDirection).negate();
+  }
+  function updatePalette() {
+    const elevation = sunDirection.y;
+    if (elevation >= 0) {
+      mixPalette(palette, DUSK_PALETTE, DAY_PALETTE, MathUtils.smoothstep(elevation, 0, 0.3));
+    } else {
+      mixPalette(palette, DUSK_PALETTE, NIGHT_PALETTE, MathUtils.smoothstep(-elevation, 0, 0.08));
+    }
+    key.color.copy(palette.key);
+    key.intensity = palette.keyIntensity * MathUtils.smoothstep(Math.abs(elevation), 0, 0.02);
+    hemisphere.color.copy(palette.hemiSky);
+    hemisphere.groundColor.copy(palette.hemiGround);
+    hemisphere.intensity = palette.hemiIntensity;
+    sunColor.copy(SUN_LOW).lerp(SUN_HIGH, MathUtils.smoothstep(elevation, 0.02, 0.35));
+    uniforms.uZenithColor.value.copy(palette.zenith);
+    uniforms.uHorizonColor.value.copy(palette.horizon);
+    uniforms.uStars.value = 1 - MathUtils.smoothstep(elevation, -0.18, 0);
+    if (scene.fog) scene.fog.color.copy(palette.fog);
+    if (scene.background instanceof Color) scene.background.copy(palette.horizon);
+  }
+  function update(delta, camera, focus) {
+    timeOfDay = (timeOfDay + delta / DAY_LENGTH) % 1;
+    elapsed += delta;
+    updateSun();
+    updatePalette();
+    keyDirection.copy(sunDirection.y >= 0 ? sunDirection : moonDirection);
+    key.position.copy(focus).addScaledVector(keyDirection, LIGHT_DISTANCE);
+    key.target.position.copy(focus);
+    sky.position.copy(camera.position);
+    uniforms.uTime.value = elapsed;
+  }
+  function reset() {
+    timeOfDay = START_TIME;
+    elapsed = 0;
+  }
+  updateSun();
+  updatePalette();
+  return { update, reset };
+}
+
 // node_modules/three/examples/jsm/utils/BufferGeometryUtils.js
+function mergeGeometries(geometries, useGroups = false) {
+  const isIndexed = geometries[0].index !== null;
+  const attributesUsed = new Set(Object.keys(geometries[0].attributes));
+  const morphAttributesUsed = new Set(Object.keys(geometries[0].morphAttributes));
+  const attributes = {};
+  const morphAttributes = {};
+  const morphTargetsRelative = geometries[0].morphTargetsRelative;
+  const mergedGeometry = new BufferGeometry();
+  mergedGeometry.morphTargetsRelative = morphTargetsRelative;
+  let offset = 0;
+  for (let i = 0; i < geometries.length; ++i) {
+    const geometry = geometries[i];
+    let attributesCount = 0;
+    let morphAttributesCount = 0;
+    if (isIndexed !== (geometry.index !== null)) {
+      console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". All geometries must have compatible attributes; make sure index attribute exists among all geometries, or in none of them.");
+      return null;
+    }
+    for (const name in geometry.attributes) {
+      if (!attributesUsed.has(name)) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + '. All geometries must have compatible attributes; make sure "' + name + '" attribute exists among all geometries, or in none of them.');
+        return null;
+      }
+      if (attributes[name] === void 0) attributes[name] = [];
+      attributes[name].push(geometry.attributes[name]);
+      attributesCount++;
+    }
+    if (attributesCount !== attributesUsed.size) {
+      console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". Make sure all geometries have the same number of attributes.");
+      return null;
+    }
+    if (morphTargetsRelative !== geometry.morphTargetsRelative) {
+      console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". .morphTargetsRelative must be consistent throughout all geometries.");
+      return null;
+    }
+    for (const name in geometry.morphAttributes) {
+      if (!morphAttributesUsed.has(name)) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ".  .morphAttributes must be consistent throughout all geometries.");
+        return null;
+      }
+      if (geometry.morphAttributes[name].length !== geometries[0].morphAttributes[name].length) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + '. All geometries must have the same number of morph targets for the "' + name + '" morph attribute.');
+        return null;
+      }
+      if (morphAttributes[name] === void 0) morphAttributes[name] = [];
+      morphAttributes[name].push(geometry.morphAttributes[name]);
+      morphAttributesCount++;
+    }
+    if (morphAttributesCount !== morphAttributesUsed.size) {
+      console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". Make sure all geometries have the same number of morph attributes.");
+      return null;
+    }
+    if (useGroups) {
+      let count;
+      if (isIndexed) {
+        count = geometry.index.count;
+      } else if (geometry.attributes.position !== void 0) {
+        count = geometry.attributes.position.count;
+      } else {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index " + i + ". The geometry must have either an index or a position attribute");
+        return null;
+      }
+      mergedGeometry.addGroup(offset, count, i);
+      offset += count;
+    }
+  }
+  if (isIndexed) {
+    let indexOffset = 0;
+    const mergedIndex = [];
+    for (let i = 0; i < geometries.length; ++i) {
+      const index = geometries[i].index;
+      for (let j = 0; j < index.count; ++j) {
+        mergedIndex.push(index.getX(j) + indexOffset);
+      }
+      indexOffset += geometries[i].attributes.position.count;
+    }
+    mergedGeometry.setIndex(mergedIndex);
+  }
+  for (const name in attributes) {
+    const mergedAttribute = mergeAttributes(attributes[name]);
+    if (!mergedAttribute) {
+      console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed while trying to merge the " + name + " attribute.");
+      return null;
+    }
+    mergedGeometry.setAttribute(name, mergedAttribute);
+  }
+  for (const name in morphAttributes) {
+    const numMorphTargets = morphAttributes[name][0].length;
+    if (numMorphTargets === 0) continue;
+    mergedGeometry.morphAttributes = mergedGeometry.morphAttributes || {};
+    mergedGeometry.morphAttributes[name] = [];
+    for (let i = 0; i < numMorphTargets; ++i) {
+      const morphAttributesToMerge = [];
+      for (let j = 0; j < morphAttributes[name].length; ++j) {
+        morphAttributesToMerge.push(morphAttributes[name][j][i]);
+      }
+      const mergedMorphAttribute = mergeAttributes(morphAttributesToMerge);
+      if (!mergedMorphAttribute) {
+        console.error("THREE.BufferGeometryUtils: .mergeGeometries() failed while trying to merge the " + name + " morphAttribute.");
+        return null;
+      }
+      mergedGeometry.morphAttributes[name].push(mergedMorphAttribute);
+    }
+  }
+  return mergedGeometry;
+}
+function mergeAttributes(attributes) {
+  let TypedArray;
+  let itemSize;
+  let normalized;
+  let gpuType = -1;
+  let arrayLength = 0;
+  for (let i = 0; i < attributes.length; ++i) {
+    const attribute = attributes[i];
+    if (TypedArray === void 0) TypedArray = attribute.array.constructor;
+    if (TypedArray !== attribute.array.constructor) {
+      console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.array must be of consistent array types across matching attributes.");
+      return null;
+    }
+    if (itemSize === void 0) itemSize = attribute.itemSize;
+    if (itemSize !== attribute.itemSize) {
+      console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.itemSize must be consistent across matching attributes.");
+      return null;
+    }
+    if (normalized === void 0) normalized = attribute.normalized;
+    if (normalized !== attribute.normalized) {
+      console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.normalized must be consistent across matching attributes.");
+      return null;
+    }
+    if (gpuType === -1) gpuType = attribute.gpuType;
+    if (gpuType !== attribute.gpuType) {
+      console.error("THREE.BufferGeometryUtils: .mergeAttributes() failed. BufferAttribute.gpuType must be consistent across matching attributes.");
+      return null;
+    }
+    arrayLength += attribute.count * itemSize;
+  }
+  const array = new TypedArray(arrayLength);
+  const result = new BufferAttribute(array, itemSize, normalized);
+  let offset = 0;
+  for (let i = 0; i < attributes.length; ++i) {
+    const attribute = attributes[i];
+    if (attribute.isInterleavedBufferAttribute) {
+      const tupleOffset = offset / itemSize;
+      for (let j = 0, l = attribute.count; j < l; j++) {
+        for (let c = 0; c < itemSize; c++) {
+          const value = attribute.getComponent(j, c);
+          result.setComponent(j + tupleOffset, c, value);
+        }
+      }
+    } else {
+      array.set(attribute.array, offset);
+    }
+    offset += attribute.count * itemSize;
+  }
+  if (gpuType !== void 0) {
+    result.gpuType = gpuType;
+  }
+  return result;
+}
 function toTrianglesDrawMode(geometry, drawMode) {
   if (drawMode === TrianglesDrawMode) {
     console.warn("THREE.BufferGeometryUtils.toTrianglesDrawMode(): Geometry already defined as triangles.");
@@ -33662,20 +34083,6 @@ function prepareRoadTile(source) {
     depth: 1
   });
 }
-function addShadow(group, width, depth) {
-  const shadow = new Mesh(
-    new PlaneGeometry(width, depth),
-    new MeshBasicMaterial({
-      color: 0,
-      transparent: true,
-      opacity: 0.18,
-      depthWrite: false
-    })
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.012;
-  group.add(shadow);
-}
 function addWheels(group, length, depth, radius) {
   const geometry = new CylinderGeometry(radius, radius, 0.16, 10);
   geometry.rotateX(Math.PI / 2);
@@ -33705,7 +34112,6 @@ function createCar(length, colors) {
   cabin.position.set(-length * 0.06, 0.59, 0);
   group.add(cabin);
   addWheels(group, length, depth, 0.12);
-  addShadow(group, length * 1.05, depth * 1.3);
   return group;
 }
 function createBus(length, colors) {
@@ -33730,7 +34136,6 @@ function createBus(length, colors) {
   roof.position.y = 0.77;
   group.add(roof);
   addWheels(group, length, depth, 0.16);
-  addShadow(group, length * 1.03, depth * 1.25);
   return group;
 }
 function cloneScaled(model, length) {
@@ -33755,6 +34160,13 @@ async function loadModels() {
     loader.loadAsync("/models/obstacle_1.glb"),
     loader.loadAsync("/models/obstacle_2.glb")
   ]);
+  sideTrees.scene.traverse((child) => {
+    if (!(child instanceof Mesh)) return;
+    const materials = Array.isArray(child.material) ? child.material : [child.material];
+    for (const material of materials) {
+      if (material.name === "NormalTree_Leaves") material.alphaTest = 0.5;
+    }
+  });
   return {
     airplane: prepareModel(airplane.scene, {
       rotationX: 0,
@@ -33793,12 +34205,14 @@ async function loadModels() {
 
 // world.ts
 var WORLD_SCALE = 0.6;
-var FIELD_WIDTH = 24;
+var RENDER_WIDTH = 60;
 var PLAYER_MIN_X = -5;
 var PLAYER_MAX_X = 5;
+var TRAFFIC_WRAP_HALF_WIDTH = RENDER_WIDTH / 2 + 3;
 var SCENERY_OFFSET = 7.8;
 var BUILDING_OFFSET = 7;
 var PLAYER_HALF_WIDTH = 0.5;
+var BACKDROP_ROWS = 24;
 var GRASS_COLOR = 7977058;
 var MEDIAN_COLOR = 9420655;
 var START_COLOR = 14082e3;
@@ -33813,29 +34227,33 @@ var STRIPE_COLORS = {
   taxiway: 15909424,
   runway: 16052712
 };
+function setShadowFlags(object, cast, receive) {
+  object.traverse((child) => {
+    if (!(child instanceof Mesh)) return;
+    child.castShadow = cast;
+    child.receiveShadow = receive;
+  });
+}
 function resolveRows(level) {
   const maxLaneRow = level.lanes.reduce((max, lane) => Math.max(max, lane.row), 0);
   return Math.max(level.rows ?? 0, maxLaneRow + 2, 2);
 }
+var laneMaterials = /* @__PURE__ */ new Map();
+function getLaneMaterial(color) {
+  const cached = laneMaterials.get(color);
+  if (cached) {
+    return cached;
+  }
+  const material = new MeshLambertMaterial({ color });
+  laneMaterials.set(color, material);
+  return material;
+}
+var stripGeometry = new PlaneGeometry(RENDER_WIDTH, 1);
 function createStrip(color) {
-  const mesh = new Mesh(
-    new PlaneGeometry(FIELD_WIDTH, 1),
-    new MeshLambertMaterial({ color })
-  );
+  const mesh = new Mesh(stripGeometry, getLaneMaterial(color));
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = 5e-3;
   return mesh;
-}
-function tintMesh(mesh, color) {
-  if (Array.isArray(mesh.material)) return;
-  const material = mesh.material.clone();
-  if (material instanceof MeshStandardMaterial) {
-    material.color.setHex(color);
-  }
-  if (material instanceof MeshLambertMaterial) {
-    material.color.setHex(color);
-  }
-  mesh.material = material;
 }
 var roadTileWidths = /* @__PURE__ */ new WeakMap();
 function getRoadTileWidth(models) {
@@ -33844,25 +34262,55 @@ function getRoadTileWidth(models) {
     return cached;
   }
   const size = new Box3().setFromObject(models.roadTile).getSize(new Vector3());
-  const width = size.x > 0 ? size.x : FIELD_WIDTH;
+  const width = size.x > 0 ? size.x : 1.77;
   roadTileWidths.set(models, width);
   return width;
 }
-function createRoadTileTemplate(source, baseColor, stripeColor) {
-  const template = source.clone(true);
-  template.traverse((child) => {
-    if (!(child instanceof Mesh)) {
+var roadGeometries = /* @__PURE__ */ new WeakMap();
+function bakeMeshGeometry(root, name) {
+  root.updateMatrixWorld(true);
+  let source = null;
+  root.traverse((child) => {
+    if (source || !(child instanceof Mesh)) {
       return;
     }
-    if (child.name === "group_0_2829873") {
-      tintMesh(child, baseColor);
-    }
-    if (child.name === "group_0_16768282") {
-      tintMesh(child, stripeColor);
+    if (child.name === name) {
+      source = child;
     }
   });
-  template.position.y = 5e-3;
-  return template;
+  if (!source) {
+    return null;
+  }
+  const mesh = source;
+  const geometry = mesh.geometry.clone();
+  geometry.applyMatrix4(mesh.matrixWorld);
+  return geometry;
+}
+function prepareMergedGeometry(geometry) {
+  if (!geometry.attributes.normal) {
+    geometry.computeVertexNormals();
+  }
+  for (const name of Object.keys(geometry.attributes)) {
+    if (name !== "position" && name !== "normal") {
+      geometry.deleteAttribute(name);
+    }
+  }
+}
+function getRoadGeometries(models) {
+  if (roadGeometries.has(models)) {
+    return roadGeometries.get(models) ?? null;
+  }
+  const base = bakeMeshGeometry(models.roadTile, "group_0_2829873");
+  const emptyBase = bakeMeshGeometry(models.roadTileEmpty, "group_0_2829873");
+  const stripe = bakeMeshGeometry(models.roadTile, "group_0_16768282");
+  const result = base && emptyBase ? {
+    base,
+    emptyBase,
+    stripe,
+    width: getRoadTileWidth(models)
+  } : null;
+  roadGeometries.set(models, result);
+  return result;
 }
 function createLaneFloor(models, lane, row, rows) {
   if (row === 0) {
@@ -33874,22 +34322,144 @@ function createLaneFloor(models, lane, row, rows) {
   if (!lane) {
     return createStrip(MEDIAN_COLOR);
   }
-  const tileWidth = getRoadTileWidth(models);
-  const tileCount = Math.ceil(FIELD_WIDTH / tileWidth);
-  const totalWidth = tileCount * tileWidth;
-  const firstX = -totalWidth / 2 + tileWidth / 2;
   const baseColor = LANE_COLORS[lane.type] ?? LANE_COLORS.service;
   const stripeColor = STRIPE_COLORS[lane.type] ?? STRIPE_COLORS.service;
-  const markedTemplate = createRoadTileTemplate(models.roadTile, baseColor, stripeColor);
-  const emptyTemplate = createRoadTileTemplate(models.roadTileEmpty, baseColor, stripeColor);
-  const floor = new Group();
-  for (let index = 0; index < tileCount; index += 1) {
-    const template = index % 2 === 0 ? markedTemplate : emptyTemplate;
-    const tile = template.clone(true);
-    tile.position.x = firstX + index * tileWidth;
-    floor.add(tile);
+  const geometry = getRoadGeometries(models);
+  if (!geometry || geometry.width <= 0) {
+    return createStrip(baseColor);
   }
+  const tileWidth = geometry.width;
+  const tileCount = Math.max(1, Math.ceil(RENDER_WIDTH / tileWidth));
+  const totalWidth = tileCount * tileWidth;
+  const firstX = -totalWidth / 2 + tileWidth / 2;
+  const baseGeometries = [];
+  const stripeGeometries = [];
+  const offset = new Matrix4();
+  for (let index = 0; index < tileCount; index += 1) {
+    offset.makeTranslation(firstX + index * tileWidth, 0, 0);
+    const source = index % 2 === 0 ? geometry.base : geometry.emptyBase;
+    const base = source.clone();
+    base.applyMatrix4(offset);
+    prepareMergedGeometry(base);
+    baseGeometries.push(base);
+    if (index % 2 === 0 && geometry.stripe) {
+      const stripe = geometry.stripe.clone();
+      stripe.applyMatrix4(offset);
+      prepareMergedGeometry(stripe);
+      stripeGeometries.push(stripe);
+    }
+  }
+  const floor = new Group();
+  const baseMerged = mergeGeometries(baseGeometries, false);
+  if (!baseMerged) {
+    return createStrip(baseColor);
+  }
+  floor.add(new Mesh(baseMerged, getLaneMaterial(baseColor)));
+  if (stripeGeometries.length > 0) {
+    const stripeMerged = mergeGeometries(stripeGeometries, false);
+    if (stripeMerged) {
+      floor.add(new Mesh(stripeMerged, getLaneMaterial(stripeColor)));
+    }
+  }
+  floor.position.y = 5e-3;
   return floor;
+}
+function createBackdropLane(pattern, row) {
+  const index = (row % pattern.length + pattern.length) % pattern.length;
+  const lane = pattern[index];
+  if (!lane) {
+    return void 0;
+  }
+  return { ...lane, row };
+}
+function isBackdropTrafficRow(row) {
+  return (row % 3 + 3) % 3 === 0;
+}
+function queueLaneObstacles(lane, buckets, castShadow) {
+  for (const obstacle of lane.obstacles) {
+    const key = `${lane.type}:${obstacle.w}:${castShadow ? 1 : 0}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = {
+        type: lane.type,
+        length: obstacle.w * WORLD_SCALE,
+        castShadow,
+        obstacles: []
+      };
+      buckets.set(key, bucket);
+    }
+    bucket.obstacles.push({
+      row: lane.row,
+      x: obstacle.x,
+      width: obstacle.w,
+      direction: lane.dir,
+      speed: lane.speed
+    });
+  }
+}
+function bakeTrafficParts(models, type, length) {
+  const template = createTraffic(models, type, length);
+  template.updateMatrixWorld(true);
+  const parts = [];
+  template.traverse((child) => {
+    if (!(child instanceof Mesh) || Array.isArray(child.material)) {
+      return;
+    }
+    const geometry = child.geometry.clone();
+    geometry.applyMatrix4(child.matrixWorld);
+    parts.push({ geometry, material: child.material });
+  });
+  return parts;
+}
+var trafficPosition = new Vector3();
+var trafficRotation = new Quaternion();
+var trafficScale = new Vector3(1, 1, 1);
+var trafficUp = new Vector3(0, 1, 0);
+var trafficMatrix = new Matrix4();
+function writeObstacleMatrix(obstacle) {
+  trafficPosition.set((obstacle.x + obstacle.width / 2) * WORLD_SCALE, 0, -obstacle.row);
+  trafficRotation.setFromAxisAngle(trafficUp, obstacle.direction < 0 ? Math.PI : 0);
+  trafficMatrix.compose(trafficPosition, trafficRotation, trafficScale);
+  for (const part of obstacle.target.parts) {
+    part.setMatrixAt(obstacle.target.index, trafficMatrix);
+  }
+}
+function buildTrafficInstances(models, buckets, group) {
+  const obstacles = [];
+  for (const bucket of buckets.values()) {
+    const parts = bakeTrafficParts(models, bucket.type, bucket.length);
+    if (parts.length === 0) {
+      continue;
+    }
+    const instancedParts = parts.map((part) => {
+      const mesh = new InstancedMesh(part.geometry, part.material, bucket.obstacles.length);
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.castShadow = bucket.castShadow;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      group.add(mesh);
+      return mesh;
+    });
+    bucket.obstacles.forEach((pending, index) => {
+      const obstacle = {
+        row: pending.row,
+        x: pending.x,
+        width: pending.width,
+        direction: pending.direction,
+        speed: pending.speed,
+        target: {
+          parts: instancedParts,
+          index
+        }
+      };
+      writeObstacleMatrix(obstacle);
+      obstacles.push(obstacle);
+    });
+    for (const mesh of instancedParts) {
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  return obstacles;
 }
 function createTower() {
   const group = new Group();
@@ -33923,7 +34493,49 @@ function createWindsock() {
   group.add(sock);
   return group;
 }
-function addScenery(group, models, rows, lanes) {
+function mergeModelByMaterial(source) {
+  source.updateMatrixWorld(true);
+  const buckets = /* @__PURE__ */ new Map();
+  let supported = true;
+  source.traverse((child) => {
+    if (!(child instanceof Mesh) || Array.isArray(child.material)) {
+      supported = false;
+      return;
+    }
+    const attributes = Object.keys(child.geometry.attributes).sort().join(",");
+    const indexed = child.geometry.index ? "indexed" : "plain";
+    const key = `${child.material.uuid}:${attributes}:${indexed}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { material: child.material, geometries: [] };
+      buckets.set(key, bucket);
+    }
+    const geometry = child.geometry.clone();
+    geometry.applyMatrix4(child.matrixWorld);
+    bucket.geometries.push(geometry);
+  });
+  if (!supported || buckets.size === 0) {
+    return null;
+  }
+  const group = new Group();
+  for (const bucket of buckets.values()) {
+    const merged = mergeGeometries(bucket.geometries, false);
+    if (!merged) {
+      return null;
+    }
+    group.add(new Mesh(merged, bucket.material));
+  }
+  return group;
+}
+var mergedTreeTemplates = /* @__PURE__ */ new WeakMap();
+function createTree(models) {
+  if (!mergedTreeTemplates.has(models)) {
+    mergedTreeTemplates.set(models, mergeModelByMaterial(models.sideTrees));
+  }
+  const template = mergedTreeTemplates.get(models);
+  return (template ?? models.sideTrees).clone(true);
+}
+function addScenery(models, rows, lanes, getRowGroup) {
   const medians = [];
   for (let row = 1; row < rows - 1; row += 1) {
     if (!lanes.has(row)) {
@@ -33942,100 +34554,139 @@ function addScenery(group, models, rows, lanes) {
     }
     return towerRow === row && side === 1;
   }
+  function attach(row, object) {
+    setShadowFlags(object, true, true);
+    getRowGroup(row).add(object);
+  }
   medians.forEach((row, index) => {
     const side = index % 2 === 0 ? -1 : 1;
     if (!isBlocked(row, side)) {
-      const trees = models.sideTrees.clone(true);
-      trees.position.set(side * SCENERY_OFFSET, 0, -row);
-      group.add(trees);
+      const trees = createTree(models);
+      trees.position.set(side * SCENERY_OFFSET, 0, 0);
+      attach(row, trees);
     }
     if (!isBlocked(row, -side)) {
-      const bush = models.sideTrees.clone(true);
+      const bush = createTree(models);
       bush.scale.multiplyScalar(0.55);
-      bush.position.set(-side * SCENERY_OFFSET, 0, -row);
-      group.add(bush);
+      bush.position.set(-side * SCENERY_OFFSET, 0, 0);
+      attach(row, bush);
     }
   });
   const red = models.obstacle1.clone(true);
   red.scale.multiplyScalar(0.65);
-  red.position.set(-BUILDING_OFFSET, 0, -redRow);
-  group.add(red);
+  red.position.set(-BUILDING_OFFSET, 0, 0);
+  attach(redRow, red);
   const gray = models.obstacle2.clone(true);
   gray.scale.multiplyScalar(0.65);
-  gray.position.set(BUILDING_OFFSET, 0, -grayRow);
-  group.add(gray);
+  gray.position.set(BUILDING_OFFSET, 0, 0);
+  attach(grayRow, gray);
   const parkedLeft = models.airplane.clone(true);
   parkedLeft.scale.multiplyScalar(0.75);
   parkedLeft.rotation.y = Math.PI / 2;
   parkedLeft.position.set(SCENERY_OFFSET, 0, 0);
-  group.add(parkedLeft);
+  attach(0, parkedLeft);
   const parkedRight = models.airplane.clone(true);
   parkedRight.scale.multiplyScalar(0.75);
   parkedRight.rotation.y = -Math.PI / 2;
-  parkedRight.position.set(-SCENERY_OFFSET, 0, -(rows - 1));
-  group.add(parkedRight);
+  parkedRight.position.set(-SCENERY_OFFSET, 0, 0);
+  attach(rows - 1, parkedRight);
   if (towerRow !== null) {
     const tower = createTower();
-    tower.position.set(BUILDING_OFFSET, 0, -towerRow);
-    group.add(tower);
+    tower.position.set(BUILDING_OFFSET, 0, 0);
+    attach(towerRow, tower);
   }
   const startSock = createWindsock();
   startSock.position.set(-SCENERY_OFFSET, 0, 0);
-  group.add(startSock);
+  attach(0, startSock);
   const goalSock = createWindsock();
-  goalSock.position.set(SCENERY_OFFSET, 0, -(rows - 1));
-  group.add(goalSock);
+  goalSock.position.set(SCENERY_OFFSET, 0, 0);
+  attach(rows - 1, goalSock);
 }
 function buildWorld(models, level) {
   const rows = resolveRows(level);
   const group = new Group();
+  const rowGroups = /* @__PURE__ */ new Map();
   const lanes = /* @__PURE__ */ new Map();
   for (const lane of level.lanes) {
     if (lane.row > 0 && lane.row < rows - 1) {
       lanes.set(lane.row, lane);
     }
   }
+  function getRowGroup(row) {
+    let rowGroup = rowGroups.get(row);
+    if (!rowGroup) {
+      rowGroup = new Group();
+      rowGroup.position.z = -row;
+      group.add(rowGroup);
+      rowGroups.set(row, rowGroup);
+    }
+    return rowGroup;
+  }
+  const backdropPattern = [];
+  for (let row = 1; row < rows - 1; row += 1) {
+    backdropPattern.push(lanes.get(row));
+  }
+  if (backdropPattern.length === 0) {
+    backdropPattern.push(void 0);
+  }
+  const groundDepth = rows + 24 + BACKDROP_ROWS * 2;
   const ground = new Mesh(
-    new PlaneGeometry(FIELD_WIDTH + 24, rows + 24),
+    new PlaneGeometry(RENDER_WIDTH + 32, groundDepth),
     new MeshLambertMaterial({ color: GRASS_COLOR })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(0, -0.02, -(rows - 1) / 2);
+  ground.receiveShadow = true;
   group.add(ground);
-  for (let row = 0; row < rows; row += 1) {
-    const floor = createLaneFloor(models, lanes.get(row), row, rows);
-    floor.position.z = -row;
-    group.add(floor);
-  }
-  addScenery(group, models, rows, lanes);
-  const obstacles = [];
-  for (const lane of lanes.values()) {
-    for (const obstacle of lane.obstacles) {
-      const mesh = createTraffic(models, lane.type, obstacle.w * WORLD_SCALE);
-      mesh.position.set((obstacle.x + obstacle.w / 2) * WORLD_SCALE, 0, -lane.row);
-      if (lane.dir < 0) {
-        mesh.rotation.y = Math.PI;
+  const trafficBuckets = /* @__PURE__ */ new Map();
+  function addBackdropRow(row) {
+    const lane = createBackdropLane(backdropPattern, row);
+    const rowGroup = getRowGroup(row);
+    const floor = createLaneFloor(models, lane, row, rows);
+    setShadowFlags(floor, false, true);
+    rowGroup.add(floor);
+    if (lane) {
+      if (isBackdropTrafficRow(row)) {
+        queueLaneObstacles(lane, trafficBuckets, false);
       }
-      group.add(mesh);
-      obstacles.push({
-        row: lane.row,
-        x: obstacle.x,
-        width: obstacle.w,
-        direction: lane.dir,
-        speed: lane.speed,
-        mesh
-      });
+      return;
     }
+    const side = row % 2 === 0 ? -1 : 1;
+    const trees = createTree(models);
+    trees.position.set(side * SCENERY_OFFSET, 0, 0);
+    setShadowFlags(trees, false, true);
+    rowGroup.add(trees);
   }
+  for (let row = -BACKDROP_ROWS; row < 0; row += 1) {
+    addBackdropRow(row);
+  }
+  for (let row = 0; row < rows; row += 1) {
+    const rowGroup = getRowGroup(row);
+    const floor = createLaneFloor(models, lanes.get(row), row, rows);
+    setShadowFlags(floor, false, true);
+    rowGroup.add(floor);
+  }
+  for (let row = rows; row < rows + BACKDROP_ROWS; row += 1) {
+    addBackdropRow(row);
+  }
+  addScenery(models, rows, lanes, getRowGroup);
+  for (const lane of lanes.values()) {
+    queueLaneObstacles(lane, trafficBuckets, true);
+  }
+  const trafficGroup = new Group();
+  group.add(trafficGroup);
+  const obstacles = buildTrafficInstances(models, trafficBuckets, trafficGroup);
   return {
     group,
     rows,
-    obstacles
+    obstacles,
+    rowGroups
   };
 }
 function moveObstacles(world, delta, wrapHalfWidth) {
   const minX = -wrapHalfWidth / WORLD_SCALE;
   const maxX = wrapHalfWidth / WORLD_SCALE;
+  const touched = /* @__PURE__ */ new Set();
   for (const obstacle of world.obstacles) {
     obstacle.x += obstacle.direction * obstacle.speed * delta;
     if (obstacle.x > maxX) {
@@ -34044,7 +34695,13 @@ function moveObstacles(world, delta, wrapHalfWidth) {
     if (obstacle.x + obstacle.width < minX) {
       obstacle.x = maxX;
     }
-    obstacle.mesh.position.x = (obstacle.x + obstacle.width / 2) * WORLD_SCALE;
+    writeObstacleMatrix(obstacle);
+    for (const part of obstacle.target.parts) {
+      touched.add(part);
+    }
+  }
+  for (const part of touched) {
+    part.instanceMatrix.needsUpdate = true;
   }
 }
 function collides(world, row, x) {
@@ -34063,54 +34720,56 @@ function toServerX(x) {
 }
 
 // game.ts
-var VIEW_WIDTH = 19;
-var MIN_VIEW_HEIGHT = 9;
-var CAMERA_HEIGHT = 11;
+var CAMERA_FOV = 50;
+var CAMERA_YAW = MathUtils.degToRad(45);
+var CAMERA_PITCH = MathUtils.degToRad(50);
 var CAMERA_DISTANCE = 15;
-var LOOK_AHEAD = 4;
+var MIN_VIEW_WIDTH = 20;
+var LOOK_AHEAD = 3;
 var CAMERA_DAMPING = 6;
 var OUT_OF_VIEW_MARGIN = 1;
 var OUT_OF_VIEW_DELAY = 0.25;
 var FLOOR_SIZE = 160;
-var SKY_COLOR = 13624564;
+var FOG_COLOR = 13624564;
+var FOG_NEAR = 16;
+var FOG_FAR = 44;
 var FLOOR_COLOR = 7977058;
 var HOP_DURATION = 0.15;
 var HOP_HEIGHT = 0.55;
+var MAX_QUEUED_MOVES = 4;
+var ROW_CULL_BEHIND = 12;
+var ROW_CULL_AHEAD = 38;
+var DIRECTION_HEADINGS = {
+  down: Math.PI,
+  left: Math.PI / 2,
+  right: -Math.PI / 2,
+  up: 0
+};
+var hopSound = new Audio("/sounds/hop.wav");
+hopSound.volume = 0.4;
 function createGame2(container2) {
   const scene = new Scene();
-  scene.background = new Color(SKY_COLOR);
-  scene.fog = new Fog(SKY_COLOR, 24, 70);
+  scene.background = new Color(FOG_COLOR);
+  scene.fog = new Fog(FOG_COLOR, FOG_NEAR, FOG_FAR);
   const renderer = new WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container2.clientWidth, container2.clientHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
   container2.appendChild(renderer.domElement);
-  const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-  const hemisphere = new HemisphereLight(16777215, 6978186, 0.9);
-  const sun = new DirectionalLight(16773584, 1);
-  scene.add(hemisphere);
-  sun.position.set(6, 12, 4);
-  scene.add(sun);
+  const camera = new PerspectiveCamera(CAMERA_FOV, 1, 0.1, 200);
+  const lighting = createLighting(scene);
   const floor = new Mesh(
     new PlaneGeometry(FLOOR_SIZE, FLOOR_SIZE),
     new MeshLambertMaterial({ color: FLOOR_COLOR })
   );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.05;
+  floor.position.y = -0.1;
+  floor.receiveShadow = true;
   scene.add(floor);
   const player = new Group();
+  player.rotation.y = DIRECTION_HEADINGS.up;
   scene.add(player);
-  const shadow = new Mesh(
-    new CircleGeometry(0.55, 24),
-    new MeshBasicMaterial({
-      color: 0,
-      transparent: true,
-      opacity: 0.2,
-      depthWrite: false
-    })
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.02;
-  scene.add(shadow);
   const state = {
     row: 0,
     maxRow: 0,
@@ -34122,19 +34781,27 @@ function createGame2(container2) {
   const hopTo = new Vector3(0, 0, 0);
   const focus = new Vector3(0, 0, -LOOK_AHEAD);
   const desiredFocus = new Vector3();
-  const cameraOffset = new Vector3(0, CAMERA_HEIGHT, CAMERA_DISTANCE);
+  const cameraHorizontal = Math.cos(CAMERA_PITCH) * CAMERA_DISTANCE;
+  const cameraOffset = new Vector3(
+    Math.sin(CAMERA_YAW) * cameraHorizontal,
+    Math.sin(CAMERA_PITCH) * CAMERA_DISTANCE,
+    Math.cos(CAMERA_YAW) * cameraHorizontal
+  );
   const projected = new Vector3();
   let models = null;
   let world = null;
   let level = null;
+  const queuedMoves = [];
   let playerX = 0;
   let hopTime = HOP_DURATION;
   let outOfViewTime = 0;
   let shake = 0;
-  let wrapHalfWidth = FIELD_WIDTH / 2;
-  let lookAhead = LOOK_AHEAD;
+  let wrapHalfWidth = TRAFFIC_WRAP_HALF_WIDTH;
   loadModels().then((loaded) => {
     models = loaded;
+    loaded.airplane.traverse((child) => {
+      if (child instanceof Mesh) child.castShadow = true;
+    });
     player.add(loaded.airplane);
     rebuildWorld();
   }).catch((error2) => {
@@ -34159,15 +34826,18 @@ function createGame2(container2) {
     state.status = "idle";
     playerX = 0;
     hopTime = HOP_DURATION;
+    queuedMoves.length = 0;
     outOfViewTime = 0;
     shake = 0;
     playerPosition.set(0, 0, 0);
     hopFrom.set(0, 0, 0);
     hopTo.set(0, 0, 0);
     player.position.copy(playerPosition);
-    focus.set(0, 0, -lookAhead);
-    shadow.position.set(0, 0.02, 0);
-    shadow.scale.setScalar(1);
+    player.rotation.y = DIRECTION_HEADINGS.up;
+    focus.set(0, 0, -LOOK_AHEAD);
+    camera.position.copy(focus).add(cameraOffset);
+    camera.lookAt(focus);
+    lighting.reset();
     rebuildWorld();
   }
   function start() {
@@ -34179,9 +34849,17 @@ function createGame2(container2) {
     shake = 0;
   }
   function hop(direction) {
-    if (state.status !== "playing") return;
-    if (hopTime < HOP_DURATION) return;
-    if (!world) return;
+    if (state.status !== "playing" || !world) return;
+    if (hopTime < HOP_DURATION) {
+      if (queuedMoves.length < MAX_QUEUED_MOVES) {
+        queuedMoves.push(direction);
+      }
+      return;
+    }
+    startHop(direction);
+  }
+  function startHop(direction) {
+    if (state.status !== "playing" || !world || hopTime < HOP_DURATION) return;
     let nextX = playerX;
     let nextRow = state.row;
     if (direction === "left") nextX -= 1;
@@ -34200,13 +34878,29 @@ function createGame2(container2) {
     state.row = nextRow;
     state.hops += 1;
     state.maxRow = Math.max(state.maxRow, state.row);
+    player.rotation.y = DIRECTION_HEADINGS[direction];
+    hopSound.currentTime = 0;
+    hopSound.play().catch(() => {
+    });
     game2.onRowChange?.(state.row);
+  }
+  function updateQueuedMoves() {
+    if (state.status !== "playing" || hopTime < HOP_DURATION) return;
+    while (queuedMoves.length > 0) {
+      const direction = queuedMoves.shift();
+      if (!direction) return;
+      startHop(direction);
+      if (hopTime < HOP_DURATION) {
+        return;
+      }
+    }
   }
   function finish(status, reason) {
     if (state.status !== "playing") {
       return;
     }
     state.status = status;
+    queuedMoves.length = 0;
     if (reason === "collision") {
       shake = 0.35;
     }
@@ -34231,9 +34925,6 @@ function createGame2(container2) {
     playerPosition.z = MathUtils.lerp(hopFrom.z, hopTo.z, eased);
     playerPosition.y = Math.sin(Math.PI * t) * HOP_HEIGHT;
     player.position.copy(playerPosition);
-    shadow.position.x = playerPosition.x;
-    shadow.position.z = playerPosition.z;
-    shadow.scale.setScalar(1 - playerPosition.y * 0.3);
     if (hopTime < HOP_DURATION) {
       return;
     }
@@ -34260,7 +34951,6 @@ function createGame2(container2) {
     playerPosition.y += delta * 1.5;
     playerPosition.z -= delta * 2.5;
     player.position.copy(playerPosition);
-    shadow.scale.setScalar(Math.max(0.2, 1 - playerPosition.y * 0.2));
   }
   function resize() {
     const width = container2.clientWidth;
@@ -34270,20 +34960,21 @@ function createGame2(container2) {
     }
     renderer.setSize(width, height);
     const aspect2 = width / height;
-    const viewHeight = Math.max(VIEW_WIDTH / aspect2, MIN_VIEW_HEIGHT);
-    const viewWidth = viewHeight * aspect2;
-    wrapHalfWidth = viewWidth / 2 + 1;
-    lookAhead = Math.max(LOOK_AHEAD, viewHeight / 2 - 2);
-    camera.left = -viewWidth / 2;
-    camera.right = viewWidth / 2;
-    camera.top = viewHeight / 2;
-    camera.bottom = -viewHeight / 2;
+    const minFov = 2 * Math.atan(MIN_VIEW_WIDTH / (2 * CAMERA_DISTANCE * aspect2));
+    camera.aspect = aspect2;
+    camera.fov = Math.max(CAMERA_FOV, MathUtils.radToDeg(minFov));
     camera.updateProjectionMatrix();
+    const viewWidth = 2 * CAMERA_DISTANCE * Math.tan(MathUtils.degToRad(camera.fov) / 2) * aspect2;
+    const visibleHalfX = viewWidth / 2 * Math.SQRT1_2;
+    wrapHalfWidth = Math.max(
+      TRAFFIC_WRAP_HALF_WIDTH,
+      visibleHalfX + PLAYER_MAX_X + 5
+    );
   }
   function updateCamera(delta) {
-    const maxFocusRow = world ? Math.max(0, world.rows - 1 - 3) : state.maxRow + LOOK_AHEAD;
-    const focusRow = Math.min(state.maxRow + lookAhead, maxFocusRow);
-    desiredFocus.set(0, 0, -focusRow);
+    const followX = state.status === "playing" ? playerPosition.x : playerX;
+    const followZ = state.status === "playing" ? playerPosition.z : -state.row;
+    desiredFocus.set(followX, 0, followZ - LOOK_AHEAD);
     focus.lerp(desiredFocus, 1 - Math.exp(-CAMERA_DAMPING * delta));
     camera.position.copy(focus).add(cameraOffset);
     if (shake > 0) {
@@ -34292,6 +34983,15 @@ function createGame2(container2) {
       camera.position.y += (Math.random() - 0.5) * shake;
     }
     camera.lookAt(focus);
+  }
+  function updateRowVisibility() {
+    if (!world) return;
+    const currentRow = -playerPosition.z;
+    const minRow = Math.floor(currentRow) - ROW_CULL_BEHIND;
+    const maxRow = Math.ceil(currentRow) + ROW_CULL_AHEAD;
+    for (const [row, rowGroup] of world.rowGroups) {
+      rowGroup.visible = row >= minRow && row <= maxRow;
+    }
   }
   function isOutOfView() {
     camera.updateMatrixWorld();
@@ -34331,8 +35031,11 @@ function createGame2(container2) {
     }
     updateHop(delta);
     updateCollision();
+    updateQueuedMoves();
     updateWin(delta);
     updateCamera(delta);
+    updateRowVisibility();
+    lighting.update(delta, camera, focus);
     updateOutOfView(delta);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -34342,8 +35045,6 @@ function createGame2(container2) {
 }
 
 // input.ts
-var hopSound = new Audio("/sounds/hop.wav");
-hopSound.volume = 0.4;
 var KEY_DIRECTIONS = {
   ArrowUp: "up",
   KeyW: "up",
@@ -34372,9 +35073,6 @@ function attachInput(game2) {
     if (event.repeat) {
       return;
     }
-    hopSound.currentTime = 0;
-    hopSound.play().catch(() => {
-    });
     game2.hop(direction);
   }
   window.addEventListener("keydown", onKeyDown);
@@ -34565,7 +35263,7 @@ async function startGame() {
     throw new Error("No airports selected");
   }
   const playerName = nameInput.value.trim() || "Player";
-  const level = await createGame(currentTo.icao, playerName);
+  const level = await createGame(currentFrom.icao, currentTo.icao, playerName);
   currentGameId = level.game_id ?? null;
   gameStartTime = Date.now();
   startLevel(level);

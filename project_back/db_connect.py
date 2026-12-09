@@ -28,6 +28,21 @@ def fetch_info(USER_ICAO):
 
 
 
+def airport_exists(icao):
+    cursor = connection.cursor()
+
+    cursor.execute(
+        "SELECT 1 FROM airport WHERE ident = %s LIMIT 1",
+        (icao,)
+    )
+
+    result = cursor.fetchone()
+    cursor.close()
+
+    return result is not None
+
+
+
 def fetch_info_airport():
     sql = f"SELECT * FROM airport"
     cursor = connection.cursor()
@@ -93,22 +108,23 @@ def fetch_info_game():
     return result 
 
 
-def post_game_data(icao, player_name):
+def post_game_data(from_icao, to_icao, player_name):
     
-    seed = seed_for(icao)
+    seed = seed_for(from_icao, to_icao)
     lanes = lane_gen(seed)
     rows = max((lane["row"] for lane in lanes), default=0) + 2
 
     sql = """
     INSERT INTO game1
-    (airport_code, player_name, seed, status, max_row, lanes)
-    VALUES (%s, %s, %s, %s, %s, %s)
+    (origin_code, airport_code, player_name, seed, status, max_row, lanes)
+    VALUES (%s, %s, %s, %s, %s, %s, %s)
 """
 
     cursor = connection.cursor()
 
     cursor.execute(sql, (
-        icao,
+        from_icao,
+        to_icao,
         player_name,
         seed,
         "playing",
@@ -122,6 +138,8 @@ def post_game_data(icao, player_name):
 
     result = {
         "game_id": game_id,
+        "origin_code": from_icao,
+        "airport_code": to_icao,
         "seed": seed,
         "rows": rows,
         "lanes": lanes
@@ -172,7 +190,7 @@ def finish_game(game_id, row, hops, seconds, battery_left):
         connection.start_transaction()
 
         cursor.execute("""
-            SELECT game_id, player_name, airport_code, status,
+            SELECT game_id, player_name, airport_code, origin_code, status,
                    score, current_row, max_row, lanes
             FROM game1
             WHERE game_id = %s
@@ -244,8 +262,9 @@ def finish_game(game_id, row, hops, seconds, battery_left):
             SELECT MAX(score) AS best_score
             FROM game1
             WHERE player_name = %s
+              AND origin_code = %s
               AND airport_code = %s
-        """, (game["player_name"], game["airport_code"]))
+        """, (game["player_name"], game["origin_code"], game["airport_code"]))
 
         best_score = cursor.fetchone()["best_score"]
 
@@ -270,7 +289,8 @@ def get_game(game_id):
 
     sql = """
             SELECT game_id, airport_code, player_name, seed, status,
-                max_row, current_row, hops, seconds, battery, score, lanes
+                max_row, current_row, hops, seconds, battery, score, lanes,
+                origin_code
             FROM game1
             WHERE game_id = %s
         """
@@ -308,7 +328,8 @@ def get_game(game_id):
         "battery": game[9],
         "score": game[10],
         "rows": rows,
-        "lanes" : lanes
+        "lanes" : lanes,
+        "origin_code": game[12]
     }
 
     return result    

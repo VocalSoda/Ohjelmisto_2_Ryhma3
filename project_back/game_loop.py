@@ -114,10 +114,10 @@ def lane_gen(seed):
 
 
 
-GENERATOR_VERSION = "v1"
+GENERATOR_VERSION = "v2"
 
-def seed_for(icao):
-    text = f"{icao.upper()}:{GENERATOR_VERSION}"
+def seed_for(from_icao, to_icao):
+    text = f"{from_icao.upper()}:{to_icao.upper()}:{GENERATOR_VERSION}"
     hashed_output = hashlib.sha256(text.encode("utf-8")).hexdigest()
     return hashed_output
 

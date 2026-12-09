@@ -1,8 +1,5 @@
 import type { Direction, Game } from "./types";
 
-const hopSound = new Audio("/sounds/hop.wav");
-hopSound.volume = 0.4;
-
 const KEY_DIRECTIONS: Record<string, Direction> = {
     ArrowUp: "up",
     KeyW: "up",
@@ -42,9 +39,6 @@ export function attachInput(game: Game): () => void {
         if (event.repeat) {
             return;
         }
-
-        hopSound.currentTime = 0;
-        hopSound.play().catch(() => {});
 
         game.hop(direction);
     }

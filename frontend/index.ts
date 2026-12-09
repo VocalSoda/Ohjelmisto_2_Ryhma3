@@ -254,8 +254,7 @@ async function startGame(): Promise<void> {
 
     const playerName = nameInput!.value.trim() || "Player";
 
-    // The destination airport generates the level and is used for scores.
-    const level = await createGame(currentTo.icao, playerName);
+    const level = await createGame(currentFrom.icao, currentTo.icao, playerName);
     currentGameId = level.game_id ?? null;
     gameStartTime = Date.now();
     startLevel(level);

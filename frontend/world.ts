@@ -1,18 +1,21 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createTraffic } from "./models";
 
 import type { ModelSet } from "./models";
 import type { Level, LevelLane } from "./types";
 
 export const WORLD_SCALE = 0.6;
-export const FIELD_WIDTH = 24;
+export const RENDER_WIDTH = 60;
 export const PLAYER_MIN_X = -5;
 export const PLAYER_MAX_X = 5;
+export const TRAFFIC_WRAP_HALF_WIDTH = RENDER_WIDTH / 2 + 3;
 
 // note, we could probably adjust these, these are kinda meh -tomi
 const SCENERY_OFFSET = 7.8;
 const BUILDING_OFFSET = 7.0;
 const PLAYER_HALF_WIDTH = 0.5;
+const BACKDROP_ROWS = 24;
 const GRASS_COLOR = 0x79b862;
 const MEDIAN_COLOR = 0x8fbf6f;
 const START_COLOR = 0xd6dfd0;
@@ -30,19 +33,49 @@ const STRIPE_COLORS: Record<string, number> = {
     runway: 0xf4f1e8,
 };
 
+interface TrafficTarget {
+    parts: THREE.InstancedMesh[];
+    index: number;
+}
+
 export interface ObstacleView {
     row: number;
     x: number;
     width: number;
     direction: number;
     speed: number;
-    mesh: THREE.Group;
+    target: TrafficTarget;
+}
+
+interface PendingObstacle {
+    row: number;
+    x: number;
+    width: number;
+    direction: number;
+    speed: number;
+}
+
+interface TrafficBucket {
+    type: string;
+    length: number;
+    castShadow: boolean;
+    obstacles: PendingObstacle[];
 }
 
 export interface WorldView {
     group: THREE.Group;
     rows: number;
     obstacles: ObstacleView[];
+    rowGroups: Map<number, THREE.Group>;
+}
+
+function setShadowFlags(object: THREE.Object3D, cast: boolean, receive: boolean): void {
+    object.traverse((child: THREE.Object3D) => {
+        if (!(child instanceof THREE.Mesh)) return;
+
+        child.castShadow = cast;
+        child.receiveShadow = receive;
+    });
 }
 
 function resolveRows(level: Level): number {
@@ -51,32 +84,31 @@ function resolveRows(level: Level): number {
     return Math.max(level.rows ?? 0, maxLaneRow + 2, 2);
 }
 
+const laneMaterials = new Map<number, THREE.MeshLambertMaterial>();
+
+function getLaneMaterial(color: number): THREE.MeshLambertMaterial {
+    const cached = laneMaterials.get(color);
+
+    if (cached) {
+        return cached;
+    }
+
+    const material = new THREE.MeshLambertMaterial({ color });
+
+    laneMaterials.set(color, material);
+
+    return material;
+}
+
+const stripGeometry = new THREE.PlaneGeometry(RENDER_WIDTH, 1);
+
 function createStrip(color: number): THREE.Mesh {
-    const mesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(FIELD_WIDTH, 1),
-        new THREE.MeshLambertMaterial({ color }),
-    );
+    const mesh = new THREE.Mesh(stripGeometry, getLaneMaterial(color));
 
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = 0.005;
 
     return mesh;
-}
-
-function tintMesh(mesh: THREE.Mesh, color: number): void {
-    if (Array.isArray(mesh.material)) return;
-
-    const material = mesh.material.clone();
-
-    if (material instanceof THREE.MeshStandardMaterial) {
-        material.color.setHex(color);
-    }
-
-    if (material instanceof THREE.MeshLambertMaterial) {
-        material.color.setHex(color);
-    }
-
-    mesh.material = material;
 }
 
 const roadTileWidths = new WeakMap<ModelSet, number>();
@@ -92,34 +124,82 @@ function getRoadTileWidth(models: ModelSet): number {
         .setFromObject(models.roadTile)
         .getSize(new THREE.Vector3());
 
-    const width = size.x > 0 ? size.x : FIELD_WIDTH;
+    const width = size.x > 0 ? size.x : 1.77;
 
     roadTileWidths.set(models, width);
 
     return width;
 }
 
-function createRoadTileTemplate(source: THREE.Group, baseColor: number, stripeColor: number): THREE.Group {
-    const template = source.clone(true);
+interface RoadGeometries {
+    base: THREE.BufferGeometry;
+    emptyBase: THREE.BufferGeometry;
+    stripe: THREE.BufferGeometry | null;
+    width: number;
+}
 
-    template.traverse((child: THREE.Object3D) => {
-        if (!(child instanceof THREE.Mesh)) {
+const roadGeometries = new WeakMap<ModelSet, RoadGeometries | null>();
+
+function bakeMeshGeometry(root: THREE.Object3D, name: string): THREE.BufferGeometry | null {
+    root.updateMatrixWorld(true);
+
+    let source: THREE.Mesh | null = null;
+
+    root.traverse((child: THREE.Object3D) => {
+        if (source || !(child instanceof THREE.Mesh)) {
             return;
         }
 
-        // janky, lol
-        if (child.name === "group_0_2829873") {
-            tintMesh(child, baseColor);
-        }
-        
-        if (child.name === "group_0_16768282") {
-            tintMesh(child, stripeColor);
+        if (child.name === name) {
+            source = child;
         }
     });
 
-    template.position.y = 0.005;
+    if (!source) {
+        return null;
+    }
 
-    return template;
+    const mesh: THREE.Mesh = source;
+    const geometry = mesh.geometry.clone();
+
+    geometry.applyMatrix4(mesh.matrixWorld);
+
+    return geometry;
+}
+
+function prepareMergedGeometry(geometry: THREE.BufferGeometry): void {
+    if (!geometry.attributes.normal) {
+        geometry.computeVertexNormals();
+    }
+
+    for (const name of Object.keys(geometry.attributes)) {
+        if (name !== "position" && name !== "normal") {
+            geometry.deleteAttribute(name);
+        }
+    }
+}
+
+function getRoadGeometries(models: ModelSet): RoadGeometries | null {
+    if (roadGeometries.has(models)) {
+        return roadGeometries.get(models) ?? null;
+    }
+
+    const base = bakeMeshGeometry(models.roadTile, "group_0_2829873");
+    const emptyBase = bakeMeshGeometry(models.roadTileEmpty, "group_0_2829873");
+    const stripe = bakeMeshGeometry(models.roadTile, "group_0_16768282");
+
+    const result = base && emptyBase
+        ? {
+            base,
+            emptyBase,
+            stripe,
+            width: getRoadTileWidth(models),
+        }
+        : null;
+
+    roadGeometries.set(models, result);
+
+    return result;
 }
 
 function createLaneFloor(models: ModelSet, lane: LevelLane | undefined, row: number, rows: number): THREE.Object3D {
@@ -135,28 +215,204 @@ function createLaneFloor(models: ModelSet, lane: LevelLane | undefined, row: num
         return createStrip(MEDIAN_COLOR);
     }
 
-    const tileWidth = getRoadTileWidth(models);
-    const tileCount = Math.ceil(FIELD_WIDTH / tileWidth);
+    const baseColor = LANE_COLORS[lane.type] ?? LANE_COLORS.service;
+    const stripeColor = STRIPE_COLORS[lane.type] ?? STRIPE_COLORS.service;
+    const geometry = getRoadGeometries(models);
+
+    if (!geometry || geometry.width <= 0) {
+        return createStrip(baseColor);
+    }
+
+    const tileWidth = geometry.width;
+    const tileCount = Math.max(1, Math.ceil(RENDER_WIDTH / tileWidth));
     const totalWidth = tileCount * tileWidth;
     const firstX = -totalWidth / 2 + tileWidth / 2;
 
-    const baseColor = LANE_COLORS[lane.type] ?? LANE_COLORS.service;
-    const stripeColor = STRIPE_COLORS[lane.type] ?? STRIPE_COLORS.service;
-
-    const markedTemplate = createRoadTileTemplate(models.roadTile, baseColor, stripeColor);
-    const emptyTemplate = createRoadTileTemplate(models.roadTileEmpty, baseColor, stripeColor);
-
-    const floor = new THREE.Group();
+    const baseGeometries: THREE.BufferGeometry[] = [];
+    const stripeGeometries: THREE.BufferGeometry[] = [];
+    const offset = new THREE.Matrix4();
 
     for (let index = 0; index < tileCount; index += 1) {
-        const template = index % 2 === 0 ? markedTemplate : emptyTemplate;
-        const tile = template.clone(true);
+        offset.makeTranslation(firstX + index * tileWidth, 0, 0);
 
-        tile.position.x = firstX + index * tileWidth;
-        floor.add(tile);
+        const source = index % 2 === 0 ? geometry.base : geometry.emptyBase;
+        const base = source.clone();
+
+        base.applyMatrix4(offset);
+        prepareMergedGeometry(base);
+        baseGeometries.push(base);
+
+        if (index % 2 === 0 && geometry.stripe) {
+            const stripe = geometry.stripe.clone();
+
+            stripe.applyMatrix4(offset);
+            prepareMergedGeometry(stripe);
+            stripeGeometries.push(stripe);
+        }
     }
 
+    const floor = new THREE.Group();
+    const baseMerged = mergeGeometries(baseGeometries, false);
+
+    if (!baseMerged) {
+        return createStrip(baseColor);
+    }
+
+    floor.add(new THREE.Mesh(baseMerged, getLaneMaterial(baseColor)));
+
+    if (stripeGeometries.length > 0) {
+        const stripeMerged = mergeGeometries(stripeGeometries, false);
+
+        if (stripeMerged) {
+            floor.add(new THREE.Mesh(stripeMerged, getLaneMaterial(stripeColor)));
+        }
+    }
+
+    floor.position.y = 0.005;
+
     return floor;
+}
+
+function createBackdropLane(
+    pattern: Array<LevelLane | undefined>,
+    row: number,
+): LevelLane | undefined {
+    const index = ((row % pattern.length) + pattern.length) % pattern.length;
+    const lane = pattern[index];
+
+    if (!lane) {
+        return undefined;
+    }
+
+    return { ...lane, row };
+}
+
+function isBackdropTrafficRow(row: number): boolean {
+    return ((row % 3) + 3) % 3 === 0;
+}
+
+function queueLaneObstacles(
+    lane: LevelLane,
+    buckets: Map<string, TrafficBucket>,
+    castShadow: boolean,
+): void {
+    for (const obstacle of lane.obstacles) {
+        const key = `${lane.type}:${obstacle.w}:${castShadow ? 1 : 0}`;
+
+        let bucket = buckets.get(key);
+
+        if (!bucket) {
+            bucket = {
+                type: lane.type,
+                length: obstacle.w * WORLD_SCALE,
+                castShadow,
+                obstacles: [],
+            };
+
+            buckets.set(key, bucket);
+        }
+
+        bucket.obstacles.push({
+            row: lane.row,
+            x: obstacle.x,
+            width: obstacle.w,
+            direction: lane.dir,
+            speed: lane.speed,
+        });
+    }
+}
+
+interface TrafficPart {
+    geometry: THREE.BufferGeometry;
+    material: THREE.Material;
+}
+
+function bakeTrafficParts(models: ModelSet, type: string, length: number): TrafficPart[] {
+    const template = createTraffic(models, type, length);
+
+    template.updateMatrixWorld(true);
+
+    const parts: TrafficPart[] = [];
+
+    template.traverse((child: THREE.Object3D) => {
+        if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) {
+            return;
+        }
+
+        const geometry = child.geometry.clone();
+
+        geometry.applyMatrix4(child.matrixWorld);
+        parts.push({ geometry, material: child.material });
+    });
+
+    return parts;
+}
+
+const trafficPosition = new THREE.Vector3();
+const trafficRotation = new THREE.Quaternion();
+const trafficScale = new THREE.Vector3(1, 1, 1);
+const trafficUp = new THREE.Vector3(0, 1, 0);
+const trafficMatrix = new THREE.Matrix4();
+
+function writeObstacleMatrix(obstacle: ObstacleView): void {
+    trafficPosition.set((obstacle.x + obstacle.width / 2) * WORLD_SCALE, 0, -obstacle.row);
+    trafficRotation.setFromAxisAngle(trafficUp, obstacle.direction < 0 ? Math.PI : 0);
+    trafficMatrix.compose(trafficPosition, trafficRotation, trafficScale);
+
+    for (const part of obstacle.target.parts) {
+        part.setMatrixAt(obstacle.target.index, trafficMatrix);
+    }
+}
+
+function buildTrafficInstances(
+    models: ModelSet,
+    buckets: Map<string, TrafficBucket>,
+    group: THREE.Group,
+): ObstacleView[] {
+    const obstacles: ObstacleView[] = [];
+
+    for (const bucket of buckets.values()) {
+        const parts = bakeTrafficParts(models, bucket.type, bucket.length);
+
+        if (parts.length === 0) {
+            continue;
+        }
+
+        const instancedParts = parts.map((part: TrafficPart) => {
+            const mesh = new THREE.InstancedMesh(part.geometry, part.material, bucket.obstacles.length);
+
+            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            mesh.castShadow = bucket.castShadow;
+            mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+            group.add(mesh);
+
+            return mesh;
+        });
+
+        bucket.obstacles.forEach((pending: PendingObstacle, index: number) => {
+            const obstacle: ObstacleView = {
+                row: pending.row,
+                x: pending.x,
+                width: pending.width,
+                direction: pending.direction,
+                speed: pending.speed,
+                target: {
+                    parts: instancedParts,
+                    index,
+                },
+            };
+
+            writeObstacleMatrix(obstacle);
+            obstacles.push(obstacle);
+        });
+
+        for (const mesh of instancedParts) {
+            mesh.instanceMatrix.needsUpdate = true;
+        }
+    }
+
+    return obstacles;
 }
 
 function createTower(): THREE.Group {
@@ -166,18 +422,18 @@ function createTower(): THREE.Group {
     const glassMaterial = new THREE.MeshLambertMaterial({ color: 0x2f3a45 });
 
     const column = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 2.2, 8), baseMaterial);
-    
+
     column.position.y = 1.1;
-    
+
     group.add(column);
 
     const cabin = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.5, 0.55, 8), glassMaterial);
-    
+
     cabin.position.y = 2.45;
     group.add(cabin);
 
     const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.12, 8), baseMaterial);
-    
+
     roof.position.y = 2.78;
     group.add(roof);
 
@@ -191,25 +447,96 @@ function createWindsock(): THREE.Group {
         new THREE.CylinderGeometry(0.04, 0.04, 1.5, 6),
         new THREE.MeshLambertMaterial({ color: 0xd0d5da }),
     );
-    
+
     pole.position.y = 0.75;
-    
+
     group.add(pole);
 
     const sock = new THREE.Mesh(
         new THREE.CylinderGeometry(0.08, 0.18, 0.55, 8),
         new THREE.MeshLambertMaterial({ color: 0xe0702a }),
     );
-    
+
     sock.rotation.z = Math.PI / 2;
     sock.position.set(0.3, 1.5, 0);
-    
+
     group.add(sock);
 
     return group;
 }
 
-function addScenery(group: THREE.Group, models: ModelSet, rows: number, lanes: Map<number, LevelLane>): void {
+interface MergeBucket {
+    material: THREE.Material;
+    geometries: THREE.BufferGeometry[];
+}
+
+function mergeModelByMaterial(source: THREE.Object3D): THREE.Group | null {
+    source.updateMatrixWorld(true);
+
+    const buckets = new Map<string, MergeBucket>();
+    let supported = true;
+
+    source.traverse((child: THREE.Object3D) => {
+        if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) {
+            supported = false;
+
+            return;
+        }
+
+        const attributes = Object.keys(child.geometry.attributes).sort().join(",");
+        const indexed = child.geometry.index ? "indexed" : "plain";
+        const key = `${child.material.uuid}:${attributes}:${indexed}`;
+
+        let bucket = buckets.get(key);
+
+        if (!bucket) {
+            bucket = { material: child.material, geometries: [] };
+            buckets.set(key, bucket);
+        }
+
+        const geometry = child.geometry.clone();
+
+        geometry.applyMatrix4(child.matrixWorld);
+        bucket.geometries.push(geometry);
+    });
+
+    if (!supported || buckets.size === 0) {
+        return null;
+    }
+
+    const group = new THREE.Group();
+
+    for (const bucket of buckets.values()) {
+        const merged = mergeGeometries(bucket.geometries, false);
+
+        if (!merged) {
+            return null;
+        }
+
+        group.add(new THREE.Mesh(merged, bucket.material));
+    }
+
+    return group;
+}
+
+const mergedTreeTemplates = new WeakMap<ModelSet, THREE.Group | null>();
+
+function createTree(models: ModelSet): THREE.Group {
+    if (!mergedTreeTemplates.has(models)) {
+        mergedTreeTemplates.set(models, mergeModelByMaterial(models.sideTrees));
+    }
+
+    const template = mergedTreeTemplates.get(models);
+
+    return (template ?? models.sideTrees).clone(true);
+}
+
+function addScenery(
+    models: ModelSet,
+    rows: number,
+    lanes: Map<number, LevelLane>,
+    getRowGroup: (row: number) => THREE.Group,
+): void {
     const medians: number[] = [];
 
     for (let row = 1; row < rows - 1; row += 1) {
@@ -230,82 +557,83 @@ function addScenery(group: THREE.Group, models: ModelSet, rows: number, lanes: M
         if (row === grayRow && side === 1) {
             return true;
         }
-        
+
         return towerRow === row && side === 1;
+    }
+
+    function attach(row: number, object: THREE.Object3D): void {
+        setShadowFlags(object, true, true);
+        getRowGroup(row).add(object);
     }
 
     medians.forEach((row: number, index: number) => {
         const side = index % 2 === 0 ? -1 : 1;
 
         if (!isBlocked(row, side)) {
-            const trees = models.sideTrees.clone(true);
-            
-            trees.position.set(side * SCENERY_OFFSET, 0, -row);
-            group.add(trees);
+            const trees = createTree(models);
+
+            trees.position.set(side * SCENERY_OFFSET, 0, 0);
+            attach(row, trees);
         }
 
         if (!isBlocked(row, -side)) {
-            const bush = models.sideTrees.clone(true);
-            
+            const bush = createTree(models);
+
             bush.scale.multiplyScalar(0.55);
-            bush.position.set(-side * SCENERY_OFFSET, 0, -row);
-            
-            group.add(bush);
+            bush.position.set(-side * SCENERY_OFFSET, 0, 0);
+
+            attach(row, bush);
         }
     });
 
     const red = models.obstacle1.clone(true);
-    
+
     red.scale.multiplyScalar(0.65);
-    red.position.set(-BUILDING_OFFSET, 0, -redRow);
-    
-    group.add(red);
+    red.position.set(-BUILDING_OFFSET, 0, 0);
+    attach(redRow, red);
 
     const gray = models.obstacle2.clone(true);
-    
+
     gray.scale.multiplyScalar(0.65);
-    gray.position.set(BUILDING_OFFSET, 0, -grayRow);
-    
-    group.add(gray);
+    gray.position.set(BUILDING_OFFSET, 0, 0);
+    attach(grayRow, gray);
 
     const parkedLeft = models.airplane.clone(true);
-    
+
     parkedLeft.scale.multiplyScalar(0.75);
     parkedLeft.rotation.y = Math.PI / 2;
     parkedLeft.position.set(SCENERY_OFFSET, 0, 0);
-    
-    group.add(parkedLeft);
+    attach(0, parkedLeft);
 
     const parkedRight = models.airplane.clone(true);
-    
+
     parkedRight.scale.multiplyScalar(0.75);
     parkedRight.rotation.y = -Math.PI / 2;
-    parkedRight.position.set(-SCENERY_OFFSET, 0, -(rows - 1));
-    
-    group.add(parkedRight);
+    parkedRight.position.set(-SCENERY_OFFSET, 0, 0);
+    attach(rows - 1, parkedRight);
 
     if (towerRow !== null) {
         const tower = createTower();
 
-        tower.position.set(BUILDING_OFFSET, 0, -towerRow);
-
-        group.add(tower);
+        tower.position.set(BUILDING_OFFSET, 0, 0);
+        attach(towerRow, tower);
     }
 
     const startSock = createWindsock();
 
     startSock.position.set(-SCENERY_OFFSET, 0, 0);
-    group.add(startSock);
+    attach(0, startSock);
 
     const goalSock = createWindsock();
 
-    goalSock.position.set(SCENERY_OFFSET, 0, -(rows - 1));
-    group.add(goalSock);
+    goalSock.position.set(SCENERY_OFFSET, 0, 0);
+    attach(rows - 1, goalSock);
 }
 
 export function buildWorld(models: ModelSet, level: Level): WorldView {
     const rows = resolveRows(level);
     const group = new THREE.Group();
+    const rowGroups = new Map<number, THREE.Group>();
     const lanes = new Map<number, LevelLane>();
 
     for (const lane of level.lanes) {
@@ -314,60 +642,108 @@ export function buildWorld(models: ModelSet, level: Level): WorldView {
         }
     }
 
+    function getRowGroup(row: number): THREE.Group {
+        let rowGroup = rowGroups.get(row);
+
+        if (!rowGroup) {
+            rowGroup = new THREE.Group();
+            rowGroup.position.z = -row;
+            group.add(rowGroup);
+            rowGroups.set(row, rowGroup);
+        }
+
+        return rowGroup;
+    }
+
+    const backdropPattern: Array<LevelLane | undefined> = [];
+
+    for (let row = 1; row < rows - 1; row += 1) {
+        backdropPattern.push(lanes.get(row));
+    }
+
+    if (backdropPattern.length === 0) {
+        backdropPattern.push(undefined);
+    }
+
+    const groundDepth = rows + 24 + BACKDROP_ROWS * 2;
     const ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(FIELD_WIDTH + 24, rows + 24),
+        new THREE.PlaneGeometry(RENDER_WIDTH + 32, groundDepth),
         new THREE.MeshLambertMaterial({ color: GRASS_COLOR }),
     );
 
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.02, -(rows - 1) / 2);
-    
+    ground.receiveShadow = true;
+
     group.add(ground);
 
-    for (let row = 0; row < rows; row += 1) {
-        const floor = createLaneFloor(models, lanes.get(row), row, rows);
-    
-        floor.position.z = -row;
-        group.add(floor);
+    const trafficBuckets = new Map<string, TrafficBucket>();
+
+    function addBackdropRow(row: number): void {
+        const lane = createBackdropLane(backdropPattern, row);
+        const rowGroup = getRowGroup(row);
+        const floor = createLaneFloor(models, lane, row, rows);
+
+        setShadowFlags(floor, false, true);
+        rowGroup.add(floor);
+
+        if (lane) {
+            if (isBackdropTrafficRow(row)) {
+                queueLaneObstacles(lane, trafficBuckets, false);
+            }
+
+            return;
+        }
+
+        // Keep the airport looking continuous past the playable rows.
+        const side = row % 2 === 0 ? -1 : 1;
+        const trees = createTree(models);
+
+        trees.position.set(side * SCENERY_OFFSET, 0, 0);
+        setShadowFlags(trees, false, true);
+        rowGroup.add(trees);
     }
 
-    addScenery(group, models, rows, lanes);
+    for (let row = -BACKDROP_ROWS; row < 0; row += 1) {
+        addBackdropRow(row);
+    }
 
-    const obstacles: ObstacleView[] = [];
+    for (let row = 0; row < rows; row += 1) {
+        const rowGroup = getRowGroup(row);
+        const floor = createLaneFloor(models, lanes.get(row), row, rows);
+
+        setShadowFlags(floor, false, true);
+        rowGroup.add(floor);
+    }
+
+    for (let row = rows; row < rows + BACKDROP_ROWS; row += 1) {
+        addBackdropRow(row);
+    }
+
+    addScenery(models, rows, lanes, getRowGroup);
 
     for (const lane of lanes.values()) {
-        for (const obstacle of lane.obstacles) {
-            const mesh = createTraffic(models, lane.type, obstacle.w * WORLD_SCALE);
-            
-            mesh.position.set((obstacle.x + obstacle.w / 2) * WORLD_SCALE, 0, -lane.row);
-            
-            if (lane.dir < 0) {
-                mesh.rotation.y = Math.PI;
-            }
-            
-            group.add(mesh);
-
-            obstacles.push({
-                row: lane.row,
-                x: obstacle.x,
-                width: obstacle.w,
-                direction: lane.dir,
-                speed: lane.speed,
-                mesh,
-            });
-        }
+        queueLaneObstacles(lane, trafficBuckets, true);
     }
 
-    return { 
-        group, 
-        rows, 
-        obstacles 
+    const trafficGroup = new THREE.Group();
+
+    group.add(trafficGroup);
+
+    const obstacles = buildTrafficInstances(models, trafficBuckets, trafficGroup);
+
+    return {
+        group,
+        rows,
+        obstacles,
+        rowGroups,
     };
 }
 
 export function moveObstacles(world: WorldView, delta: number, wrapHalfWidth: number): void {
     const minX = -wrapHalfWidth / WORLD_SCALE;
     const maxX = wrapHalfWidth / WORLD_SCALE;
+    const touched = new Set<THREE.InstancedMesh>();
 
     for (const obstacle of world.obstacles) {
         obstacle.x += obstacle.direction * obstacle.speed * delta;
@@ -380,7 +756,15 @@ export function moveObstacles(world: WorldView, delta: number, wrapHalfWidth: nu
             obstacle.x = maxX;
         }
 
-        obstacle.mesh.position.x = (obstacle.x + obstacle.width / 2) * WORLD_SCALE;
+        writeObstacleMatrix(obstacle);
+
+        for (const part of obstacle.target.parts) {
+            touched.add(part);
+        }
+    }
+
+    for (const part of touched) {
+        part.instanceMatrix.needsUpdate = true;
     }
 }
 

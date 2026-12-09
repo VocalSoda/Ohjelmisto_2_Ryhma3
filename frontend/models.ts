@@ -64,22 +64,6 @@ function prepareRoadTile(source: THREE.Group): THREE.Group {
     });
 }
 
-function addShadow(group: THREE.Group, width: number, depth: number): void {
-    const shadow = new THREE.Mesh(
-        new THREE.PlaneGeometry(width, depth),
-        new THREE.MeshBasicMaterial({
-            color: 0x000000,
-            transparent: true,
-            opacity: 0.18,
-            depthWrite: false,
-        }),
-    );
-
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.012;
-    group.add(shadow);
-}
-
 interface VehicleColors {
     body: number;
     accent: number;
@@ -124,7 +108,6 @@ function createCar(length: number, colors: VehicleColors): THREE.Group {
     group.add(cabin);
 
     addWheels(group, length, depth, 0.12);
-    addShadow(group, length * 1.05, depth * 1.3);
 
     return group;
 }
@@ -158,7 +141,6 @@ function createBus(length: number, colors: VehicleColors): THREE.Group {
     group.add(roof);
 
     addWheels(group, length, depth, 0.16);
-    addShadow(group, length * 1.03, depth * 1.25);
 
     return group;
 }
@@ -195,6 +177,16 @@ export async function loadModels(): Promise<ModelSet> {
         loader.loadAsync("/models/obstacle_1.glb"),
         loader.loadAsync("/models/obstacle_2.glb"),
     ]);
+
+    sideTrees.scene.traverse((child: THREE.Object3D) => {
+        if (!(child instanceof THREE.Mesh)) return;
+
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+
+        for (const material of materials) {
+            if (material.name === "NormalTree_Leaves") material.alphaTest = 0.5;
+        }
+    });
 
     return {
         airplane: prepareModel(airplane.scene, {

@@ -6,6 +6,7 @@ LOCAL DATABASE TABLES
 CREATE TABLE `game1` (
 	`game_id` INT(11) NOT NULL AUTO_INCREMENT,
 	`current_row` INT(11) NULL DEFAULT NULL,
+	`origin_code` TEXT NOT NULL COLLATE 'utf8mb4_uca1400_ai_ci',
 	`airport_code` TEXT NOT NULL COLLATE 'utf8mb4_uca1400_ai_ci',
 	`player_name` TEXT NULL DEFAULT NULL COLLATE 'utf8mb4_uca1400_ai_ci',
 	`seed` TEXT NOT NULL COLLATE 'utf8mb4_uca1400_ai_ci',

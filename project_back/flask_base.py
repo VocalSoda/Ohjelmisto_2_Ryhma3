@@ -1,6 +1,7 @@
 import json
 import os
-from db_connect import fetch_airport_list
+import re
+from db_connect import airport_exists, fetch_airport_list
 from flask import Flask, jsonify, request, send_from_directory
 
 from db_connect import fetch_info as fetch_data
@@ -82,16 +83,44 @@ def fetch_info_game():
         return jsonify({"error": "No games found"}), 404 
 
 
+ICAO_PATTERN = re.compile(r"^[A-Za-z]{4}$")
+
+
 @app.route('/api/games', methods=['POST'])
 
 def post_result():
 
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
-    icao = data.get("icao")
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+
+    from_icao = data.get("from_icao")
+    to_icao = data.get("to_icao")
     player_name = data.get("player_name")
 
-    result = post_game_data(icao, player_name)
+    if not isinstance(from_icao, str) or not ICAO_PATTERN.fullmatch(from_icao.strip()):
+        return jsonify({"error": "from_icao must be a 4-letter ICAO code"}), 400
+
+    if not isinstance(to_icao, str) or not ICAO_PATTERN.fullmatch(to_icao.strip()):
+        return jsonify({"error": "to_icao must be a 4-letter ICAO code"}), 400
+
+    from_icao = from_icao.strip().upper()
+    to_icao = to_icao.strip().upper()
+
+    if from_icao == to_icao:
+        return jsonify({"error": "Departure and destination must be different"}), 400
+
+    if not isinstance(player_name, str) or not player_name.strip():
+        player_name = "Player"
+    else:
+        player_name = player_name.strip()
+
+    for code in (from_icao, to_icao):
+        if not airport_exists(code):
+            return jsonify({"error": f"Airport with ICAO '{code}' not found"}), 404
+
+    result = post_game_data(from_icao, to_icao, player_name)
     result = jsonify(result)
 
     return result

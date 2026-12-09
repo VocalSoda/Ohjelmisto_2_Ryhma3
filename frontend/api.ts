@@ -1,10 +1,14 @@
 import type { Airport, Level } from "./types";
 
-export async function createGame(icao: string, playerName: string): Promise<Level> {
+export async function createGame(fromIcao: string, toIcao: string, playerName: string): Promise<Level> {
     const response = await fetch("/api/games", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ icao, player_name: playerName }),
+        body: JSON.stringify({
+            from_icao: fromIcao,
+            to_icao: toIcao,
+            player_name: playerName,
+        }),
     });
 
     if (!response.ok) {

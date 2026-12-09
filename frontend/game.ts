@@ -1,44 +1,58 @@
 import * as THREE from "three";
+import { createLighting } from "./lighting";
 import { loadModels } from "./models";
 import type { ModelSet } from "./models";
 import type { Direction, FinishInfo, FinishReason, Game, GameState, GameStatus, Level } from "./types";
-import { buildWorld, collides, FIELD_WIDTH, moveObstacles, PLAYER_MAX_X, PLAYER_MIN_X, toServerX } from "./world";
+import { buildWorld, collides, moveObstacles, PLAYER_MAX_X, PLAYER_MIN_X, toServerX, TRAFFIC_WRAP_HALF_WIDTH } from "./world";
 import type { WorldView } from "./world";
 
-const VIEW_WIDTH = 19;
-const MIN_VIEW_HEIGHT = 9;
-const CAMERA_HEIGHT = 11;
+const CAMERA_FOV = 50;
+const CAMERA_YAW = THREE.MathUtils.degToRad(45);
+const CAMERA_PITCH = THREE.MathUtils.degToRad(50);
 const CAMERA_DISTANCE = 15;
-const LOOK_AHEAD = 4;
+const MIN_VIEW_WIDTH = 20;
+const LOOK_AHEAD = 3;
 const CAMERA_DAMPING = 6;
 const OUT_OF_VIEW_MARGIN = 1;
 const OUT_OF_VIEW_DELAY = 0.25;
 const FLOOR_SIZE = 160;
-const SKY_COLOR = 0xcfe4f4;
+const FOG_COLOR = 0xcfe4f4;
+const FOG_NEAR = 16;
+const FOG_FAR = 44;
 const FLOOR_COLOR = 0x79b862;
 const HOP_DURATION = 0.15;
 const HOP_HEIGHT = 0.55;
+const MAX_QUEUED_MOVES = 4;
+const ROW_CULL_BEHIND = 12;
+const ROW_CULL_AHEAD = 38;
+
+const DIRECTION_HEADINGS: Record<Direction, number> = {
+    down: Math.PI,
+    left: Math.PI / 2,
+    right: -Math.PI / 2,
+    up: 0,
+};
+
+const hopSound = new Audio("/sounds/hop.wav");
+hopSound.volume = 0.4;
 
 export function createGame(container: HTMLElement): Game {
     const scene = new THREE.Scene();
 
-    scene.background = new THREE.Color(SKY_COLOR);
-    scene.fog = new THREE.Fog(SKY_COLOR, 24, 70);
+    scene.background = new THREE.Color(FOG_COLOR);
+    scene.fog = new THREE.Fog(FOG_COLOR, FOG_NEAR, FOG_FAR);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     
     container.appendChild(renderer.domElement);
 
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-    const hemisphere = new THREE.HemisphereLight(0xffffff, 0x6a7a8a, 0.9);
-    const sun = new THREE.DirectionalLight(0xfff1d0, 1);
-    
-    scene.add(hemisphere);
-    sun.position.set(6, 12, 4);
-    scene.add(sun);
+    const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 200);
+    const lighting = createLighting(scene);
 
     const floor = new THREE.Mesh(
         new THREE.PlaneGeometry(FLOOR_SIZE, FLOOR_SIZE),
@@ -46,27 +60,14 @@ export function createGame(container: HTMLElement): Game {
     );
     
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.05;
+    floor.position.y = -0.1;
+    floor.receiveShadow = true;
     
     scene.add(floor);
 
     const player = new THREE.Group();
+    player.rotation.y = DIRECTION_HEADINGS.up;
     scene.add(player);
-
-    const shadow = new THREE.Mesh(
-        new THREE.CircleGeometry(0.55, 24),
-        new THREE.MeshBasicMaterial({
-            color: 0x000000,
-            transparent: true,
-            opacity: 0.2,
-            depthWrite: false,
-        }),
-    );
-
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.02;
-
-    scene.add(shadow);
 
     const state: GameState = {
         row: 0,
@@ -81,7 +82,12 @@ export function createGame(container: HTMLElement): Game {
     const focus = new THREE.Vector3(0, 0, -LOOK_AHEAD);
 
     const desiredFocus = new THREE.Vector3();
-    const cameraOffset = new THREE.Vector3(0, CAMERA_HEIGHT, CAMERA_DISTANCE);
+    const cameraHorizontal = Math.cos(CAMERA_PITCH) * CAMERA_DISTANCE;
+    const cameraOffset = new THREE.Vector3(
+        Math.sin(CAMERA_YAW) * cameraHorizontal,
+        Math.sin(CAMERA_PITCH) * CAMERA_DISTANCE,
+        Math.cos(CAMERA_YAW) * cameraHorizontal,
+    );
 
     const projected = new THREE.Vector3();
 
@@ -89,16 +95,22 @@ export function createGame(container: HTMLElement): Game {
     let world: WorldView | null = null;
     let level: Level | null = null;
 
+    const queuedMoves: Direction[] = [];
+
     let playerX = 0;
     let hopTime = HOP_DURATION;
     let outOfViewTime = 0;
     let shake = 0;
 
-    let wrapHalfWidth = FIELD_WIDTH / 2;
-    let lookAhead = LOOK_AHEAD;
+    let wrapHalfWidth = TRAFFIC_WRAP_HALF_WIDTH;
 
     loadModels().then((loaded) => {
         models = loaded;
+
+        loaded.airplane.traverse((child: THREE.Object3D) => {
+            if (child instanceof THREE.Mesh) child.castShadow = true;
+        });
+
         player.add(loaded.airplane);
         
         rebuildWorld();
@@ -131,6 +143,7 @@ export function createGame(container: HTMLElement): Game {
         playerX = 0;
         hopTime = HOP_DURATION;
         
+        queuedMoves.length = 0;
         outOfViewTime = 0;
         
         shake = 0;
@@ -141,11 +154,13 @@ export function createGame(container: HTMLElement): Game {
         hopTo.set(0, 0, 0);
         
         player.position.copy(playerPosition);
+        player.rotation.y = DIRECTION_HEADINGS.up;
         
-        focus.set(0, 0, -lookAhead);
-        
-        shadow.position.set(0, 0.02, 0);
-        shadow.scale.setScalar(1);
+        focus.set(0, 0, -LOOK_AHEAD);
+        camera.position.copy(focus).add(cameraOffset);
+        camera.lookAt(focus);
+
+        lighting.reset();
         
         rebuildWorld();
     }
@@ -161,9 +176,21 @@ export function createGame(container: HTMLElement): Game {
     }
 
     function hop(direction: Direction): void {
-        if (state.status !== "playing") return;
-        if (hopTime < HOP_DURATION) return;
-        if (!world) return;
+        if (state.status !== "playing" || !world) return;
+
+        if (hopTime < HOP_DURATION) {
+            if (queuedMoves.length < MAX_QUEUED_MOVES) {
+                queuedMoves.push(direction);
+            }
+
+            return;
+        }
+
+        startHop(direction);
+    }
+
+    function startHop(direction: Direction): void {
+        if (state.status !== "playing" || !world || hopTime < HOP_DURATION) return;
 
         let nextX = playerX;
         let nextRow = state.row;
@@ -191,8 +218,28 @@ export function createGame(container: HTMLElement): Game {
         state.row = nextRow;
         state.hops += 1;
         state.maxRow = Math.max(state.maxRow, state.row);
+        player.rotation.y = DIRECTION_HEADINGS[direction];
+
+        hopSound.currentTime = 0;
+        hopSound.play().catch(() => {});
         
         game.onRowChange?.(state.row);
+    }
+
+    function updateQueuedMoves(): void {
+        if (state.status !== "playing" || hopTime < HOP_DURATION) return;
+
+        while (queuedMoves.length > 0) {
+            const direction = queuedMoves.shift();
+
+            if (!direction) return;
+
+            startHop(direction);
+
+            if (hopTime < HOP_DURATION) {
+                return;
+            }
+        }
     }
 
     function finish(status: GameStatus, reason: FinishReason): void {
@@ -201,6 +248,8 @@ export function createGame(container: HTMLElement): Game {
         }
 
         state.status = status;
+        queuedMoves.length = 0;
+
         if (reason === "collision") {
             shake = 0.35;
         }
@@ -234,11 +283,6 @@ export function createGame(container: HTMLElement): Game {
         playerPosition.y = Math.sin(Math.PI * t) * HOP_HEIGHT;
         
         player.position.copy(playerPosition);
-
-        shadow.position.x = playerPosition.x;
-        shadow.position.z = playerPosition.z;
-        
-        shadow.scale.setScalar(1 - playerPosition.y * 0.3);
 
         if (hopTime < HOP_DURATION) {
             return;
@@ -275,8 +319,6 @@ export function createGame(container: HTMLElement): Game {
         playerPosition.z -= delta * 2.5;
         
         player.position.copy(playerPosition);
-        
-        shadow.scale.setScalar(Math.max(0.2, 1 - playerPosition.y * 0.2));
     }
 
     function resize(): void {
@@ -290,30 +332,26 @@ export function createGame(container: HTMLElement): Game {
         renderer.setSize(width, height);
 
         const aspect = width / height;
-        const viewHeight = Math.max(VIEW_WIDTH / aspect, MIN_VIEW_HEIGHT);
-        const viewWidth = viewHeight * aspect;
-        
-        wrapHalfWidth = viewWidth / 2 + 1;
-        
-        lookAhead = Math.max(LOOK_AHEAD, viewHeight / 2 - 2);
+        const minFov = 2 * Math.atan(MIN_VIEW_WIDTH / (2 * CAMERA_DISTANCE * aspect));
 
-        camera.left = -viewWidth / 2;
-        camera.right = viewWidth / 2;
-        camera.top = viewHeight / 2;
-        
-        camera.bottom = -viewHeight / 2;
-        
+        camera.aspect = aspect;
+        camera.fov = Math.max(CAMERA_FOV, THREE.MathUtils.radToDeg(minFov));
         camera.updateProjectionMatrix();
+
+        const viewWidth = 2 * CAMERA_DISTANCE * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * aspect;
+        const visibleHalfX = (viewWidth / 2) * Math.SQRT1_2;
+
+        wrapHalfWidth = Math.max(
+            TRAFFIC_WRAP_HALF_WIDTH,
+            visibleHalfX + PLAYER_MAX_X + 5,
+        );
     }
 
     function updateCamera(delta: number): void {
-        const maxFocusRow = world ? 
-            Math.max(0, world.rows - 1 - 3) : 
-            state.maxRow + LOOK_AHEAD;
-        
-        const focusRow = Math.min(state.maxRow + lookAhead, maxFocusRow);
+        const followX = state.status === "playing" ? playerPosition.x : playerX;
+        const followZ = state.status === "playing" ? playerPosition.z : -state.row;
 
-        desiredFocus.set(0, 0, -focusRow);
+        desiredFocus.set(followX, 0, followZ - LOOK_AHEAD);
         
         focus.lerp(desiredFocus, 1 - Math.exp(-CAMERA_DAMPING * delta));
         camera.position.copy(focus).add(cameraOffset);
@@ -326,6 +364,19 @@ export function createGame(container: HTMLElement): Game {
         }
 
         camera.lookAt(focus);
+    }
+
+    // EXTREMELY important!!! decuses draw calls per frame from like 900 to 250. -tomi 12/09/26
+    function updateRowVisibility(): void {
+        if (!world) return;
+
+        const currentRow = -playerPosition.z;
+        const minRow = Math.floor(currentRow) - ROW_CULL_BEHIND;
+        const maxRow = Math.ceil(currentRow) + ROW_CULL_AHEAD;
+
+        for (const [row, rowGroup] of world.rowGroups) {
+            rowGroup.visible = row >= minRow && row <= maxRow;
+        }
     }
 
     function isOutOfView(): boolean {
@@ -387,8 +438,11 @@ export function createGame(container: HTMLElement): Game {
 
         updateHop(delta);
         updateCollision();
+        updateQueuedMoves();
         updateWin(delta);
         updateCamera(delta);
+        updateRowVisibility();
+        lighting.update(delta, camera, focus);
         updateOutOfView(delta);
         
         renderer.render(scene, camera);

@@ -34,6 +34,7 @@ export interface Level {
         icao: string;
         name: string;
     };
+    origin_code?: string;
     airport_code?: string;
     player_name?: string;
     seed?: string | number;

@@ -40,6 +40,7 @@ to modify the game table.
 ```sql
 CREATE TABLE game (
   id INTEGER PRIMARY KEY,
+  origin_code TEXT NOT NULL,
   airport_code TEXT NOT NULL,
   player_name TEXT,
   seed INTEGER NOT NULL,
@@ -55,8 +56,10 @@ CREATE TABLE game (
 ```
 
 Seed! This is important, we need a deterministic run between airports.
-What we'll do is, we'll take the ICAO code of the target location, and generate a SHA256.
-Then, we'll take like the first maybe 8-10 bytes, and use this as a seed.
+What we'll do is, we'll take the origin and destination ICAO codes in that order, plus a
+generator version, and generate a SHA256. Then, we'll take like the first maybe 8-10 bytes,
+and use this as a seed. `EFHK -> EGLL` and `EGLL -> EFHK` are different routes, so they get
+different levels.
 
 This way, we get procedurally generated levels from this seed, which are deterministic.
 Do NOT use the built-in python hash function, it's salted per process, meaning it's **not stable**.
@@ -70,7 +73,7 @@ This is a general idea for the API, no need to followi t exact:
 |---|---|---|---|
 | GET | `/api/airports` | – | list: icao, name, completed, best_score |
 | GET | `/api/airport/random` | – | random large airport: icao, name |
-| POST | `/api/games` | `{icao, player_name}` | `{game_id, seed, rows, lanes[]}` |
+| POST | `/api/games` | `{from_icao, to_icao, player_name}` | `{game_id, origin_code, airport_code, seed, rows, lanes[]}` |
 | POST | `/api/games/{id}/progress` | `{row, hops, battery}` | `{ok: true}` |
 | POST | `/api/games/{id}/finish` | `{row, hops, seconds, battery_left}` | `{score, status, best_score}` |
 | GET | `/api/games/{id}` | – | current game state (resume, optional) |
@@ -85,7 +88,8 @@ the bundled offline level.
 ```json
 {
   "game_id": 41,
-  "airport": {"icao": "EFHK", "name": "Helsinki-Vantaa"},
+  "origin_code": "EFHK",
+  "airport_code": "EGLL",
   "seed": 8437291042,
   "rows": 24,
   "lanes": [
@@ -128,6 +132,8 @@ this marks it as done!!
 - [x] Build lane floors from level JSON: grass, asphalt, runway with white dashes
 - [x] Game loop: move obstacles, wrap at edges, speed × delta time
 - [x] Player hop tween (~150 ms, arc on y) (IMPORTANT!), camera follow with some damping / lerp
+- [x] Isometric camera framing, look-ahead along the runway, backdrop rows past the level bounds
+- [x] Buffered hop input and airplane heading from the last move
 - [x] Collision checking: flash/shake, knockback, win animation (optional?)
 - [x] Blob shadows, lane palette, simple fog
 - [x] Expose `game.hop()`, `game.state`, `onRowChange`, `onFinish` to the UI. No DOM code in here required!
@@ -148,7 +154,7 @@ necessarily complex. It's a lot of skeleton work for the Flask stuff though.
 
 - [x] Flask skeleton, static file serving, SQLite connection
 - [x] Verify course airport table; create `game` table; seed test data
-- [x] `seed_for(icao)` with SHA-256 and generator version salt
+- [x] `seed_for(from_icao, to_icao)` with SHA-256 and generator version salt
 - [x] Generator: 24 rows, medians every 5–7 rows, obstacle gaps that are always passable, start and goal rows
 - [x] Difficulty from airport data (runway count >> runway lanes, size >> speed); sane defaults if fields are missing
 - [x] `GET /api/airports` and `POST /api/games`; validate ICAO, 404 for unknown, JSON errors
