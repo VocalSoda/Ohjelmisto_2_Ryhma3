@@ -9,12 +9,14 @@ export const WORLD_SCALE = 0.6;
 export const RENDER_WIDTH = 60;
 export const PLAYER_MIN_X = -5;
 export const PLAYER_MAX_X = 5;
-export const TRAFFIC_WRAP_HALF_WIDTH = RENDER_WIDTH / 2 + 3;
+export const TRAFFIC_WRAP_HALF_WIDTH = RENDER_WIDTH / 2;
 
 const SCENERY_OFFSET = 7.8;
 const BUILDING_OFFSET = 7.0;
 const PLAYER_HALF_WIDTH = 0.5;
 const BACKDROP_ROWS = 24;
+const OUTSIDE_TINT_OPACITY = 0.2;
+const OUTSIDE_TINT_Y = 0.012;
 const GRASS_COLOR = 0x79b862;
 const MEDIAN_COLOR = 0x8fbf6f;
 const START_COLOR = 0xd6dfd0;
@@ -83,6 +85,70 @@ function setShadowFlags(object: THREE.Object3D, cast: boolean, receive: boolean)
         child.castShadow = cast;
         child.receiveShadow = receive;
     });
+}
+
+const outsideTintMaterials = new Map<string, THREE.Material>();
+
+function getOutsideTintMaterial(material: THREE.Material): THREE.Material {
+    const cached = outsideTintMaterials.get(material.uuid);
+
+    if (cached) {
+        return cached;
+    }
+
+    const tinted = material.clone() as THREE.Material & { color?: THREE.Color };
+
+    if (tinted.color) {
+        tinted.color.multiplyScalar(1 - OUTSIDE_TINT_OPACITY);
+    }
+
+    outsideTintMaterials.set(material.uuid, tinted);
+
+    return tinted;
+}
+
+function tintStaticObject(object: THREE.Object3D): void {
+    object.traverse((child: THREE.Object3D) => {
+        if (!(child instanceof THREE.Mesh)) {
+            return;
+        }
+
+        child.material = Array.isArray(child.material)
+            ? child.material.map(getOutsideTintMaterial)
+            : getOutsideTintMaterial(child.material);
+    });
+}
+
+const outsideTintMaterial = new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    transparent: true,
+    opacity: OUTSIDE_TINT_OPACITY,
+    depthWrite: false,
+});
+
+const outsideTintGeometry = new THREE.PlaneGeometry(1, 1);
+
+function addOutsideTint(
+    group: THREE.Group,
+    minX: number,
+    maxX: number,
+    minZ: number,
+    maxZ: number,
+): void {
+    const width = maxX - minX;
+    const depth = maxZ - minZ;
+
+    if (width <= 0 || depth <= 0) {
+        return;
+    }
+
+    const mesh = new THREE.Mesh(outsideTintGeometry, outsideTintMaterial);
+
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set((minX + maxX) / 2, OUTSIDE_TINT_Y, (minZ + maxZ) / 2);
+    mesh.scale.set(width, depth, 1);
+
+    group.add(mesh);
 }
 
 function resolveRows(level: Level): number {
@@ -595,6 +661,7 @@ function addSideScenery(
             building.position.set(sideX + 1.4 + random() * 1.0, 0, jitter);
             building.rotation.y = (random() - 0.5) * 0.35;
 
+            tintStaticObject(building);
             setShadowFlags(building, true, true);
             getRowGroup(row).add(building);
             continue;
@@ -613,6 +680,7 @@ function addSideScenery(
         tree.position.set(sideX + 1.4 + random() * 1.4, 0, jitter);
         tree.rotation.y = (random() - 0.5) * 0.35;
 
+        tintStaticObject(tree);
         setShadowFlags(tree, true, true);
         getRowGroup(row).add(tree);
     }
@@ -650,6 +718,7 @@ function addEdgeScenery(
                     building.position.set(px, 0, z + jitter + row);
                     building.rotation.y = (random() - 0.5) * 0.5;
 
+                    tintStaticObject(building);
                     setShadowFlags(building, true, true);
                     getRowGroup(row).add(building);
                 } else if (roll < 0.75) {
@@ -660,6 +729,7 @@ function addEdgeScenery(
                     tree.position.set(px, 0, z + jitter + row);
                     tree.rotation.y = (random() - 0.5) * 0.5;
 
+                    tintStaticObject(tree);
                     setShadowFlags(tree, true, true);
                     getRowGroup(row).add(tree);
                 }
@@ -699,6 +769,7 @@ function addScenery(
     }
 
     function attach(row: number, object: THREE.Object3D): void {
+        tintStaticObject(object);
         setShadowFlags(object, true, true);
         getRowGroup(row).add(object);
     }
@@ -814,6 +885,21 @@ export function buildWorld(models: ModelSet, level: Level): WorldView {
 
     group.add(ground);
 
+    // Crossy-Road-style dark tint just past the invisible walls. The playable
+    // rectangle stays clear so only out-of-bounds ground and scenery darken.
+    const groundHalfWidth = (RENDER_WIDTH + 32) / 2;
+    const groundMinZ = ground.position.z - groundDepth / 2;
+    const groundMaxZ = ground.position.z + groundDepth / 2;
+    const playMinX = PLAYER_MIN_X - PLAYER_HALF_WIDTH;
+    const playMaxX = PLAYER_MAX_X + PLAYER_HALF_WIDTH;
+    const playMinZ = -(rows - 1) - PLAYER_HALF_WIDTH;
+    const playMaxZ = PLAYER_HALF_WIDTH;
+
+    addOutsideTint(group, -groundHalfWidth, playMinX, groundMinZ, groundMaxZ);
+    addOutsideTint(group, playMaxX, groundHalfWidth, groundMinZ, groundMaxZ);
+    addOutsideTint(group, playMinX, playMaxX, playMaxZ, groundMaxZ);
+    addOutsideTint(group, playMinX, playMaxX, groundMinZ, playMinZ);
+
     const trafficBuckets = new Map<string, TrafficBucket>();
 
     function addBackdropRow(row: number): void {
@@ -837,6 +923,7 @@ export function buildWorld(models: ModelSet, level: Level): WorldView {
         const trees = createTree(models);
 
         trees.position.set(side * SCENERY_OFFSET, 0, 0);
+        tintStaticObject(trees);
         setShadowFlags(trees, false, true);
         rowGroup.add(trees);
     }
@@ -943,9 +1030,11 @@ export function moveObstacles(world: WorldView, delta: number, wrapHalfWidth: nu
     const minX = -wrapHalfWidth / WORLD_SCALE;
     const maxX = wrapHalfWidth / WORLD_SCALE;
     const touched = new Set<THREE.InstancedMesh>();
+    // Level speeds are player cells per second; obstacle x is in level units.
+    const serverStep = delta / WORLD_SCALE;
 
     for (const obstacle of world.obstacles) {
-        obstacle.x += obstacle.direction * obstacle.speed * delta;
+        obstacle.x += obstacle.direction * obstacle.speed * serverStep;
 
         if (obstacle.x > maxX) {
             obstacle.x = minX - obstacle.width;

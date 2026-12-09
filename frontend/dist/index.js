@@ -31024,7 +31024,7 @@ var WebGLRenderer = class {
 };
 
 // lighting.ts
-var DAY_LENGTH = 60;
+var DAY_LENGTH = 120;
 var START_TIME = 0.35;
 var SKY_TILT = MathUtils.degToRad(55);
 var SKY_YAW = MathUtils.degToRad(20);
@@ -34304,11 +34304,13 @@ var WORLD_SCALE = 0.6;
 var RENDER_WIDTH = 60;
 var PLAYER_MIN_X = -5;
 var PLAYER_MAX_X = 5;
-var TRAFFIC_WRAP_HALF_WIDTH = RENDER_WIDTH / 2 + 3;
+var TRAFFIC_WRAP_HALF_WIDTH = RENDER_WIDTH / 2;
 var SCENERY_OFFSET = 7.8;
 var BUILDING_OFFSET = 7;
 var PLAYER_HALF_WIDTH = 0.5;
 var BACKDROP_ROWS = 24;
+var OUTSIDE_TINT_OPACITY = 0.2;
+var OUTSIDE_TINT_Y = 0.012;
 var GRASS_COLOR = 7977058;
 var MEDIAN_COLOR = 9420655;
 var START_COLOR = 14082e3;
@@ -34329,6 +34331,46 @@ function setShadowFlags(object, cast, receive) {
     child.castShadow = cast;
     child.receiveShadow = receive;
   });
+}
+var outsideTintMaterials = /* @__PURE__ */ new Map();
+function getOutsideTintMaterial(material) {
+  const cached = outsideTintMaterials.get(material.uuid);
+  if (cached) {
+    return cached;
+  }
+  const tinted = material.clone();
+  if (tinted.color) {
+    tinted.color.multiplyScalar(1 - OUTSIDE_TINT_OPACITY);
+  }
+  outsideTintMaterials.set(material.uuid, tinted);
+  return tinted;
+}
+function tintStaticObject(object) {
+  object.traverse((child) => {
+    if (!(child instanceof Mesh)) {
+      return;
+    }
+    child.material = Array.isArray(child.material) ? child.material.map(getOutsideTintMaterial) : getOutsideTintMaterial(child.material);
+  });
+}
+var outsideTintMaterial = new MeshBasicMaterial({
+  color: 0,
+  transparent: true,
+  opacity: OUTSIDE_TINT_OPACITY,
+  depthWrite: false
+});
+var outsideTintGeometry = new PlaneGeometry(1, 1);
+function addOutsideTint(group, minX, maxX, minZ, maxZ) {
+  const width = maxX - minX;
+  const depth = maxZ - minZ;
+  if (width <= 0 || depth <= 0) {
+    return;
+  }
+  const mesh = new Mesh(outsideTintGeometry, outsideTintMaterial);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set((minX + maxX) / 2, OUTSIDE_TINT_Y, (minZ + maxZ) / 2);
+  mesh.scale.set(width, depth, 1);
+  group.add(mesh);
 }
 function resolveRows(level) {
   const maxLaneRow = level.lanes.reduce((max, lane) => Math.max(max, lane.row), 0);
@@ -34668,6 +34710,7 @@ function addSideScenery(models, rows, seed, getRowGroup) {
       building.scale.multiplyScalar(scale2);
       building.position.set(sideX + 1.4 + random() * 1, 0, jitter);
       building.rotation.y = (random() - 0.5) * 0.35;
+      tintStaticObject(building);
       setShadowFlags(building, true, true);
       getRowGroup(row).add(building);
       continue;
@@ -34681,6 +34724,7 @@ function addSideScenery(models, rows, seed, getRowGroup) {
     tree.scale.multiplyScalar(scale);
     tree.position.set(sideX + 1.4 + random() * 1.4, 0, jitter);
     tree.rotation.y = (random() - 0.5) * 0.35;
+    tintStaticObject(tree);
     setShadowFlags(tree, true, true);
     getRowGroup(row).add(tree);
   }
@@ -34707,6 +34751,7 @@ function addEdgeScenery(models, rows, seed, getRowGroup) {
           building.scale.multiplyScalar(scale);
           building.position.set(px, 0, z + jitter + row);
           building.rotation.y = (random() - 0.5) * 0.5;
+          tintStaticObject(building);
           setShadowFlags(building, true, true);
           getRowGroup(row).add(building);
         } else if (roll < 0.75) {
@@ -34715,6 +34760,7 @@ function addEdgeScenery(models, rows, seed, getRowGroup) {
           tree.scale.multiplyScalar(scale);
           tree.position.set(px, 0, z + jitter + row);
           tree.rotation.y = (random() - 0.5) * 0.5;
+          tintStaticObject(tree);
           setShadowFlags(tree, true, true);
           getRowGroup(row).add(tree);
         }
@@ -34742,6 +34788,7 @@ function addScenery(models, rows, lanes, getRowGroup) {
     return towerRow === row && side === 1;
   }
   function attach(row, object) {
+    tintStaticObject(object);
     setShadowFlags(object, true, true);
     getRowGroup(row).add(object);
   }
@@ -34825,6 +34872,17 @@ function buildWorld(models, level) {
   ground.position.set(0, -0.02, -(rows - 1) / 2);
   ground.receiveShadow = true;
   group.add(ground);
+  const groundHalfWidth = (RENDER_WIDTH + 32) / 2;
+  const groundMinZ = ground.position.z - groundDepth / 2;
+  const groundMaxZ = ground.position.z + groundDepth / 2;
+  const playMinX = PLAYER_MIN_X - PLAYER_HALF_WIDTH;
+  const playMaxX = PLAYER_MAX_X + PLAYER_HALF_WIDTH;
+  const playMinZ = -(rows - 1) - PLAYER_HALF_WIDTH;
+  const playMaxZ = PLAYER_HALF_WIDTH;
+  addOutsideTint(group, -groundHalfWidth, playMinX, groundMinZ, groundMaxZ);
+  addOutsideTint(group, playMaxX, groundHalfWidth, groundMinZ, groundMaxZ);
+  addOutsideTint(group, playMinX, playMaxX, playMaxZ, groundMaxZ);
+  addOutsideTint(group, playMinX, playMaxX, groundMinZ, playMinZ);
   const trafficBuckets = /* @__PURE__ */ new Map();
   function addBackdropRow(row) {
     const lane = createBackdropLane(backdropPattern, row);
@@ -34841,6 +34899,7 @@ function buildWorld(models, level) {
     const side = row % 2 === 0 ? -1 : 1;
     const trees = createTree(models);
     trees.position.set(side * SCENERY_OFFSET, 0, 0);
+    tintStaticObject(trees);
     setShadowFlags(trees, false, true);
     rowGroup.add(trees);
   }
@@ -34919,8 +34978,9 @@ function moveObstacles(world, delta, wrapHalfWidth) {
   const minX = -wrapHalfWidth / WORLD_SCALE;
   const maxX = wrapHalfWidth / WORLD_SCALE;
   const touched = /* @__PURE__ */ new Set();
+  const serverStep = delta / WORLD_SCALE;
   for (const obstacle of world.obstacles) {
-    obstacle.x += obstacle.direction * obstacle.speed * delta;
+    obstacle.x += obstacle.direction * obstacle.speed * serverStep;
     if (obstacle.x > maxX) {
       obstacle.x = minX - obstacle.width;
     }
@@ -35211,12 +35271,6 @@ function createGame2(container2) {
     camera.aspect = aspect2;
     camera.fov = Math.max(CAMERA_FOV, MathUtils.radToDeg(minFov));
     camera.updateProjectionMatrix();
-    const viewWidth = 2 * CAMERA_DISTANCE * Math.tan(MathUtils.degToRad(camera.fov) / 2) * aspect2;
-    const visibleHalfX = viewWidth / 2 * Math.SQRT1_2;
-    wrapHalfWidth = Math.max(
-      TRAFFIC_WRAP_HALF_WIDTH,
-      visibleHalfX + PLAYER_MAX_X + 5
-    );
   }
   function updateCamera(delta) {
     const followX = state.status === "playing" ? playerPosition.x : playerX;

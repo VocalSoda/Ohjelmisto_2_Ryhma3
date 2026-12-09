@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-const DAY_LENGTH = 60;
+const DAY_LENGTH = 120;
 const START_TIME = 0.35;
 const SKY_TILT = THREE.MathUtils.degToRad(55);
 const SKY_YAW = THREE.MathUtils.degToRad(20);

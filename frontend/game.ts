@@ -342,14 +342,6 @@ export function createGame(container: HTMLElement): Game {
         camera.aspect = aspect;
         camera.fov = Math.max(CAMERA_FOV, THREE.MathUtils.radToDeg(minFov));
         camera.updateProjectionMatrix();
-
-        const viewWidth = 2 * CAMERA_DISTANCE * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * aspect;
-        const visibleHalfX = (viewWidth / 2) * Math.SQRT1_2;
-
-        wrapHalfWidth = Math.max(
-            TRAFFIC_WRAP_HALF_WIDTH,
-            visibleHalfX + PLAYER_MAX_X + 5,
-        );
     }
 
     function updateCamera(delta: number): void {

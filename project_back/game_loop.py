@@ -41,58 +41,96 @@ def get_safe_intervals(lane, x_min=-10, x_max=10, player_width=1):
     return safe
 
 
+TRAFFIC_SPAN = 100.0
+
+LANE_PROFILES = {
+    "service": {
+        "speeds": (1.5, 2.3),
+        "widths": (1.6, 2.2, 2.8),
+        "counts": (14, 17),
+        "gaps": (2.4, 8.0),
+    },
+    "taxiway": {
+        "speeds": (2.6, 3.4),
+        "widths": (2.4, 3.2, 4.0),
+        "counts": (9, 11),
+        "gaps": (3.0, 9.0),
+    },
+    "runway": {
+        "speeds": (3.8, 5.2),
+        "widths": (3.6, 4.8, 6.0),
+        "counts": (7, 8),
+        "gaps": (3.5, 11.0),
+    },
+}
+
+LANE_TYPE_CHOICES = [("service", 5), ("taxiway", 3), ("runway", 2)]
+
+
 def lane_gen(seed):
-    options = {
-        1: {"type": "service", "dir": 1, "speed": 1.2,
-            "obstacles": [{"x": -5.0, "w": 2.0}, {"x": 2.0, "w": 2.0}]},
-
-        2: {"type": "runway", "dir": -1, "speed": 3.0,
-            "obstacles": [{"x": 0.0, "w": 4.0}]},
-
-        3: {"type": "taxiway", "dir": 1, "speed": 2.0,
-            "obstacles": [{"x": -3.0, "w": 3.0}, {"x": 4.0, "w": 2.0}]},
-
-        4: {"type": "service", "dir": -1, "speed": 1.8,
-            "obstacles": [{"x": -8.0, "w": 2.0}, {"x": 0.0, "w": 3.0}, {"x": 6.0, "w": 2.0}]},
-
-        5: {"type": "runway", "dir": 1, "speed": 2.5,
-            "obstacles": [{"x": -6.0, "w": 3.0}, {"x": 3.0, "w": 3.0}]},
-
-        6: {"type": "service", "dir": -1, "speed": 1.5,
-            "obstacles": [{"x": -7.0, "w": 4.0}, {"x": 1.0, "w": 4.0}]},
-
-        7: {"type": "service", "dir": 1, "speed": 0.8,
-            "obstacles": [{"x": -2.0, "w": 2.0}, {"x": 5.0, "w": 2.0}]},
-
-        8: {"type": "runway", "dir": -1, "speed": 4.0,
-            "obstacles": [{"x": -8.0, "w": 2.0}, {"x": -2.0, "w": 2.0}, {"x": 5.0, "w": 2.0}]},
-
-        9: {"type": "taxiway", "dir": 1, "speed": 2.8,
-            "obstacles": [{"x": -5.0, "w": 5.0}, {"x": 3.0, "w": 3.0}]},
-
-        10: {"type": "service", "dir": -1, "speed": 1.0,
-             "obstacles": [{"x": -6.0, "w": 3.0}, {"x": 2.0, "w": 2.0}]}
-    }
-
     rng = random.Random(seed)
 
     row_limit = 48
     max_attempts = 100
-    safe_run_choices = [1, 2, 3, 4, 4, 4, 5, 5, 6, 6]
+    road_run_choices = [1, 2, 2, 3, 3, 3, 4, 4]
+    safe_run_choices = [1, 1, 2, 2, 3, 3, 4]
     tile_width = 1 / 0.6
     tree_width = tile_width
     building_width = tile_width
 
+    def split_gaps(space, count, minimum, maximum):
+        gaps = [rng.uniform(minimum, maximum) for _ in range(count)]
+        total = sum(gaps)
+
+        if total > space:
+            headroom = sum(gap - minimum for gap in gaps)
+
+            if headroom > 0:
+                gaps = [
+                    gap - (total - space) * (gap - minimum) / headroom
+                    for gap in gaps
+                ]
+        elif total < space:
+            headroom = sum(maximum - gap for gap in gaps)
+
+            if headroom > 0:
+                gaps = [
+                    gap + (space - total) * (maximum - gap) / headroom
+                    for gap in gaps
+                ]
+
+        return gaps
+
+    def make_traffic(profile):
+        count = rng.randint(*profile["counts"])
+        widths = [rng.choice(profile["widths"]) for _ in range(count)]
+        gap_space = TRAFFIC_SPAN - sum(widths)
+        gaps = split_gaps(gap_space, count, *profile["gaps"])
+
+        cursor = -TRAFFIC_SPAN / 2
+        obstacles = []
+
+        for width, gap in zip(widths, gaps):
+            obstacles.append({"x": round(cursor, 2), "w": width})
+            cursor += width + gap
+
+        return obstacles
+
     def make_road_lane(row):
         for attempt in range(max_attempts):
-            lane_id = rng.choice(list(options.keys()))
+            lane_type = rng.choices(
+                [choice[0] for choice in LANE_TYPE_CHOICES],
+                weights=[choice[1] for choice in LANE_TYPE_CHOICES],
+            )[0]
+            profile = LANE_PROFILES[lane_type]
 
             lane = {
-                **options[lane_id],
-                "obstacles": [obs.copy() for obs in options[lane_id]["obstacles"]]
+                "row": row,
+                "type": lane_type,
+                "dir": rng.choice([-1, 1]),
+                "speed": round(rng.uniform(*profile["speeds"]), 1),
+                "obstacles": make_traffic(profile),
             }
-
-            lane["row"] = row
 
             safe_intervals = get_safe_intervals(lane)
 
@@ -181,8 +219,11 @@ def lane_gen(seed):
         row += 1
 
     while row < row_limit - 1:
-        lanes.append(make_road_lane(row))
-        row += 1
+        for _ in range(rng.choice(road_run_choices)):
+            if row >= row_limit - 1:
+                break
+            lanes.append(make_road_lane(row))
+            row += 1
 
         if row >= row_limit - 1:
             break
@@ -280,7 +321,7 @@ def lane_gen(seed):
 
 
 
-GENERATOR_VERSION = "v4"
+GENERATOR_VERSION = "v5"
 
 def seed_for(from_icao, to_icao):
     text = f"{from_icao.upper()}:{to_icao.upper()}:{GENERATOR_VERSION}"
